@@ -240,7 +240,7 @@ function hud() {
   $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
   if (route && prog && m) {
     const d = Math.max(0, m.along - (place.along ?? prog.along)), rest = Math.max(0, route.line.length - prog.along), sec = route.time * rest / route.line.length, i = route.man.indexOf(m);
-    set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + 5).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));
+    set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + (innerHeight < 760 ? 4 : 5)).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));
     set('eta', [[clock(new Date(Date.now() + sec * 1000)), 'Ankunft'], N.minutes(sec), N.km(rest)].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')); set('str', plate(here()?.name ?? ''));
   }
   const wide = innerWidth > innerHeight && innerHeight <= 540; B.style.setProperty('--y', nav() && !wide ? $('turn').offsetTop + $('turn').offsetHeight + 10 + 'px' : 'calc(16px + var(--t))');
