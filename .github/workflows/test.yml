@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node test/nav.test.mjs
-      - run: npm i --no-save --no-package-lock playwright@1.49.1 && npx playwright install --with-deps webkit
+      - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
       - run: node test/fahrt.mjs
       - name: Bilder ablegen
         if: always()
