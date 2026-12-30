@@ -203,7 +203,8 @@ async function goTo(p) {
 }
 function overview() {
   const b = new maplibregl.LngLatBounds(); for (const r of options) for (const p of r.line.p) b.extend(p);
-  const h = $('sheet').offsetHeight; map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom: Math.min(h + 40, innerHeight - 200) }, bearing: 0, pitch: 0, duration: 600 });
+  const h = $('sheet').offsetHeight; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // sonst zählt der Rand der Fahransicht doppelt
+  map.fitBounds(b, { padding: { top: 30, left: 84, right: 84, bottom: Math.min(h + 24, innerHeight - 160) }, bearing: 0, pitch: 0, duration: 600 });
 }
 function begin(r, simulate) {
   options = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
