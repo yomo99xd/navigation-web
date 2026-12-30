@@ -1,0 +1,177 @@
+// Rechenkern der Web-App, übertragen aus Navigation/Core. Ohne Browser testbar: node Web/test/nav.test.mjs
+// Koordinaten sind [Länge, Breite] wie in GeoJSON.
+export const RAD = Math.PI / 180, EARTH = 6371000;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const norm = d => ((d % 360) + 360) % 360;
+export const delta = (a, b) => { const d = norm(b - a); return d > 180 ? d - 360 : d; };
+export function dist(a, b) {
+  const p1 = a[1] * RAD, p2 = b[1] * RAD, h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((b[0] - a[0]) * RAD / 2) ** 2;
+  return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export function bearing(a, b) {
+  const p1 = a[1] * RAD, p2 = b[1] * RAD, dl = (b[0] - a[0]) * RAD;
+  return norm(Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / RAD);
+}
+export const offset = (c, brg, m) => [
+  c[0] + m * Math.sin(brg * RAD) / (EARTH * Math.max(.01, Math.cos(c[1] * RAD))) / RAD, c[1] + m * Math.cos(brg * RAD) / EARTH / RAD];
+
+export function decode(s, precision = 1e6) {
+  const out = []; let i = 0, lat = 0, lon = 0;
+  const next = () => { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; if (!(b >= 0)) return NaN; r += (b & 31) * 2 ** sh; sh += 5; } while (b >= 32); return r % 2 ? -(r + 1) / 2 : r / 2; };
+  while (i < s.length) { const a = next(), o = next(); if (isNaN(a) || isNaN(o)) break; lat += a; lon += o; out.push([lon / precision, lat / precision]); }
+  return out;
+}
+
+/** Linienzug mit aufsummierten Entfernungen. */
+export class Line {
+  constructor(raw) {
+    this.p = []; this.c = []; let t = 0;
+    for (const q of raw) { const l = this.p.at(-1); if (l && l[0] === q[0] && l[1] === q[1]) continue; if (l) t += dist(l, q); this.p.push(q); this.c.push(t); }
+    this.length = t;
+  }
+  index(d) { let lo = 0, hi = this.c.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.c[m] <= d) lo = m; else hi = m; } return lo; }
+  at(d) {
+    if (d <= 0) return this.p[0]; if (d >= this.length) return this.p.at(-1);
+    const i = this.index(d), t = (d - this.c[i]) / Math.max(1e-4, this.c[i + 1] - this.c[i]), a = this.p[i], b = this.p[i + 1];
+    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  }
+  slice(from, to) {
+    from = Math.max(0, from); to = Math.min(this.length, to); if (to <= from) return [];
+    const o = [this.at(from)]; for (let i = this.index(from) + 1; i < this.c.length && this.c[i] < to; i++) if (this.c[i] > from) o.push(this.p[i]);
+    return [...o, this.at(to)];
+  }
+  /** Nächster Punkt. Mit Fenster nur in der Nähe der letzten Stelle, damit Kreuzungen keinen Sprung auslösen. */
+  project(c, lo = -Infinity, hi = Infinity) {
+    const k = Math.cos(c[1] * RAD), m = EARTH * RAD; let best = null;
+    for (let i = 1; i < this.p.length; i++) {
+      if (this.c[i] < lo || this.c[i - 1] > hi) continue;
+      const a = this.p[i - 1], b = this.p[i], ax = (a[0] - c[0]) * k * m, ay = (a[1] - c[1]) * m, dx = (b[0] - a[0]) * k * m, dy = (b[1] - a[1]) * m, l = dx * dx + dy * dy;
+      if (!l) continue; const t = clamp(-(ax * dx + ay * dy) / l, 0, 1), d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (!best || d < best.lateral) best = { along: this.c[i - 1] + t * (this.c[i] - this.c[i - 1]), lateral: d, bearing: bearing(a, b), point: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
+    }
+    return best;
+  }
+}
+
+const KIND = { 4: 'ziel', 5: 'ziel', 6: 'ziel', 9: 'halbrechts', 10: 'rechts', 11: 'scharfrechts', 12: 'wenden', 13: 'wenden', 14: 'scharflinks', 15: 'links', 16: 'halblinks', 18: 'halbrechts', 19: 'halblinks', 20: 'halbrechts', 21: 'halblinks', 23: 'halbrechts', 24: 'halblinks', 25: 'einfaedeln', 37: 'einfaedeln', 38: 'einfaedeln', 26: 'kreisel', 27: 'kreisel' };
+
+export function routeRequest(from, course, to, o, alternates) {
+  const start = { lat: from[1], lon: from[0] };
+  if (course != null) { start.heading = Math.round(course) % 360; start.heading_tolerance = 60; }
+  return { locations: [start, { lat: to[1], lon: to[0] }], costing: 'auto', costing_options: { auto: { use_tolls: o.toll ? 0 : .5, use_highways: o.bab ? 0 : 1 } }, alternates, language: 'de-DE', units: 'kilometers' };
+}
+
+export function parseRoutes(r) {
+  return [r.trip, ...(r.alternates ?? []).map(a => a.trip)].map(parseTrip).filter(Boolean);
+}
+function parseTrip(trip) {
+  const leg = trip?.legs?.[0]; if (!leg) return null;
+  const raw = decode(leg.shape), along = [0]; for (let i = 1; i < raw.length; i++) along.push(along[i - 1] + dist(raw[i - 1], raw[i]));
+  const line = new Line(raw); if (line.p.length < 2) return null;
+  const man = [], share = {};
+  for (const s of leg.maneuvers) {
+    const via = s.street_names?.at(-1); if (via) share[via] = (share[via] ?? 0) + s.length;
+    if (s.type >= 1 && s.type <= 3 || along[s.begin_shape_index] == null) continue; // Losfahren
+    const names = s.begin_street_names ?? s.street_names ?? [], last = man.at(-1);
+    // Die Ausfahrt gehört zum Kreisverkehr und ist keine eigene Anweisung.
+    if (s.type === 27 && last?.kind === 'kreisel') { last.street ||= names[0] ?? ''; continue; }
+    const g = s.sign ?? {}, toward = (g.exit_toward_elements ?? []).slice(0, 2).map(e => e.text).join(', ');
+    man.push({ along: along[s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
+  }
+  if (man.at(-1)?.kind !== 'ziel') man.push({ along: line.length, text: 'Du hast dein Ziel erreicht.', kind: 'ziel', street: '', exit: '', toward: '', spoken: '' });
+  return { line, man, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
+}
+
+/** Tempolimit und Straßenname je Abschnitt. Passt die Strecke nicht zur Route, lieber kein Schild als ein falsches. */
+export function parseRoad(r, length) {
+  const p = decode(r.shape), c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + dist(p[i - 1], p[i]));
+  if (Math.abs(c.at(-1) - length) >= Math.max(50, length * .01)) return [];
+  return r.edges.filter(e => c[e.end_shape_index] > c[e.begin_shape_index]).map(e => ({ from: c[e.begin_shape_index], to: c[e.end_shape_index], limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, name: e.names?.[0] ?? '' }));
+}
+export const sectionAt = (s, d) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m].to <= d) lo = m + 1; else hi = m; } return s[lo]?.from <= d ? s[lo] : null; };
+
+/** Verfolgt die Position auf der Route. Drei Messungen daneben gelten als abgewichen. */
+export class Tracker {
+  constructor(route) { this.r = route; this.last = null; this.strikes = 0; }
+  update(pos, accuracy, course) {
+    const L = this.r.line, limit = 40 + clamp(accuracy || 0, 0, 60);
+    let p = this.last == null ? null : L.project(pos, Math.max(0, this.last - 60), this.last + 400);
+    if (!p || p.lateral > limit) p = L.project(pos) ?? p;
+    if (!p) return null;
+    const wrong = course != null && Math.abs(delta(course, p.bearing)) > 120;
+    this.strikes = p.lateral > limit || wrong && p.lateral > 15 ? this.strikes + 1 : 0;
+    if (p.lateral <= limit) this.last = p.along;
+    return { ...p, off: this.strikes >= 3, near: p.lateral <= limit, arrived: L.length - p.along < 25 && p.lateral <= limit };
+  }
+}
+export const nextIndex = (r, along) => { const i = r.man.findIndex(m => m.along > along + 3); return i < 0 ? r.man.length - 1 : i; };
+
+const round = v => { const s = v < 100 ? 10 : v < 300 ? 25 : 50; return Math.round(v / s) * s; };
+export function km(m) {
+  m = Math.max(0, m); if (m < 975) return [String(round(m)), 'm']; const v = m / 1000;
+  return [v >= 9.95 ? String(Math.round(v)) : v.toFixed(1).replace('.', ',').replace(',0', ''), 'km'];
+}
+export const spokenKm = m => { const [v, u] = km(m); return u === 'm' ? v + ' Metern' : v === '1' ? 'einem Kilometer' : v + ' Kilometern'; };
+export const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? [String(m), 'Min.'] : [Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'), 'Std.']; };
+
+/** Ansagen: auf schnellen Straßen 2 km vorher, überall 1 km vorher, kurz davor und beim Abbiegen. */
+export class Voice {
+  constructor() { this.i = -1; this.s = -1; }
+  prompt(i, m, d, v) {
+    if (i !== this.i) { this.i = i; this.s = -1; }
+    const w = Math.max(v, 4), s = d <= Math.max(35, w * 5) ? 3 : d <= Math.max(200, w * 15) ? 2 : d <= 1000 ? 1 : d <= 2000 && v > 19 ? 0 : -1;
+    if (s <= this.s) return ''; this.s = s;
+    if (s === 3) return m.kind === 'ziel' ? '' : m.spoken;
+    const t = spokenKm(s === 1 && d > 900 ? 1000 : s === 0 && d > 1850 ? 2000 : d);
+    return m.kind === 'ziel' ? `In ${t} erreichst du dein Ziel.` : `In ${t}: ${m.spoken}`;
+  }
+}
+
+/** Fahrtrichtung. Hält im Stand die letzte Richtung, damit die Karte an der Ampel nicht kreiselt. */
+export class Heading {
+  constructor() { this.h = null; }
+  update(course, route, v) {
+    const t = v < 1.5 ? (this.h == null ? route ?? course : null) : course != null && route != null && Math.abs(delta(course, route)) < 35 ? route : course ?? route;
+    if (t == null) return this.h ?? 0;
+    if (this.h == null) this.h = t; else { const d = delta(this.h, t); this.h = norm(this.h + d * (Math.abs(d) > 45 ? .85 : .6)); }
+    return this.h;
+  }
+}
+
+/** Kameraabstand in Metern: schneller heißt weiter weg, vor einer Abbiegung geht es näher ran. */
+export function autoZoom(v, toTurn) {
+  const h = Math.max(0, v * 3.6), S = [[0, 550], [30, 700], [50, 950], [80, 1600], [130, 3000], [200, 4200]]; let c = 4200;
+  for (let i = 1; i < S.length; i++) if (h <= S[i][0]) { c = S[i - 1][1] + (S[i][1] - S[i - 1][1]) * (h - S[i - 1][0]) / (S[i][0] - S[i - 1][0]); break; }
+  if (toTurn == null) return c;
+  const near = Math.min(c, 480 + h * 2.2), a = Math.max(200, v * 14), b = Math.max(60, v * 4);
+  if (toTurn >= a) return c; if (toTurn <= b) return near;
+  const t = (toTurn - b) / (a - b); return near + (c - near) * t * t * (3 - 2 * t);
+}
+
+/** Ampeln: Abfrage für einen Abschnitt und eine Ampel je Kreuzung. */
+export const CHUNK = 12000;
+export function signalQuery(L, from) {
+  const end = Math.min(L.length, from + CHUNK), p = []; for (let d = from; d < end; d += 80) p.push(L.at(d)); p.push(L.at(end));
+  return `[out:json][timeout:15];node(around:25,${p.map(q => q[1].toFixed(5) + ',' + q[0].toFixed(5)).join(',')})[highway=traffic_signals];out skel;`;
+}
+export function mergeSignals(nodes, L, from) {
+  const a = nodes.map(n => L.project([n.lon, n.lat], from, from + CHUNK)).filter(p => p && p.lateral < 28).map(p => p.along).sort((x, y) => x - y), g = [];
+  for (const d of a) if (g.length && d - g.at(-1)[0] < 55) g.at(-1).push(d); else g.push([d]);
+  return g.map(s => L.at((s[0] + s.at(-1)) / 2));
+}
+
+export function parsePlaces(r) {
+  const seen = new Set();
+  return r.features.flatMap(f => {
+    const p = f.properties, c = f.geometry.coordinates, street = [p.street, p.housenumber].filter(Boolean).join(' '), name = p.name ?? street; if (!name) return [];
+    const town = [p.postcode, p.city].filter(Boolean).join(' '), detail = [name === street ? '' : street, town === name ? '' : town, town ? '' : p.state].filter(Boolean).join(', ') || p.country || '';
+    if (seen.has(name + detail)) return []; seen.add(name + detail); return [{ name, detail, c }];
+  });
+}
+
+/** Sonnenstand unter -2 Grad gilt als Nacht. */
+export function isDark(c, date) {
+  const n = date / 864e5 - 10957.5, l = norm(280.46 + .9856474 * n), g = norm(357.528 + .9856003 * n) * RAD, la = (l + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * RAD, e = 23.439 * RAD;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(la), Math.cos(la)) / RAD, de = Math.asin(Math.sin(e) * Math.sin(la)), h = delta(ra, norm(280.46061837 + 360.98564736629 * n) + c[0]) * RAD, b = c[1] * RAD;
+  return Math.asin(Math.sin(b) * Math.sin(de) + Math.cos(b) * Math.cos(de) * Math.cos(h)) / RAD < -2;
+}

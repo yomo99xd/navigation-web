@@ -1,0 +1,21 @@
+name: Test
+on:
+  push: { branches: [main], paths-ignore: ["**.md"] }
+  workflow_dispatch:
+permissions: { contents: write } # nur für den Zweig bilder
+concurrency: { group: test, cancel-in-progress: true }
+jobs:
+  fahrt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test/nav.test.mjs
+      - run: npm i --no-save --no-package-lock playwright@1.49.1 && npx playwright install --with-deps webkit
+      - run: node test/fahrt.mjs
+      - name: Bilder ablegen
+        if: always()
+        run: |
+          cd bilder && git init -q -b bilder && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Bilder zu $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder
