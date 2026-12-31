@@ -22,6 +22,15 @@ def web(layers, night):
         for kind, w in WIDTH.items():
             if i == "road-" + kind: p["line-width"] = stops(*w)
             if i == "rand-" + kind: p["line-width"] = stops(*(x if k % 2 == 0 else round(x + 2, 1) for k, x in enumerate(w)))
+        if night:
+            # Dunkle Apple-Farben, in jeder Nähe helle Straßen auf dunklem Grund und zurückhaltende Häuser
+            if i == "land": p["background-color"] = "#2e3b50"
+            if i == "haus": p["fill-color"] = "#3d4d67"
+            if i == "haus-3d": p["fill-extrusion-color"] = ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6], 4, "#445571", 30, "#51648a"]
+            if i.startswith("rand-"): p["line-color"] = "#253145"
+            if i in ("road-service", "path"): p["line-color"] = "#4c5e76"
+            if i in ("road-minor", "road-medium"): p["line-color"] = "#64788f"
+            if i in ("road-primary", "road-major"): p["line-color"] = "#7288a1"
         if i == "path": p["line-width"] = stops(14.5, .6, 17, 2, 20, 8)
         if i == "haus-3d": p["fill-extrusion-opacity"] = .62 if night else .75
         if i in ("route", "route-alternatives"): p["line-width"] = stops(*ROUTE)
@@ -32,8 +41,8 @@ def web(layers, night):
             big = i == "street-major"
             o.pop("text-letter-spacing", None)
             o.update({"text-field": ["coalesce", ["get", "name:de"], ["get", "name"]], "text-font": ["Inter Medium", "sans-serif"],
-                      "text-rotation-alignment": "map", "text-pitch-alignment": "viewport", "text-max-angle": 35, "symbol-spacing": 380, "text-padding": 4,
-                      "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 17 if big else 16, 18, 20]})
+                      "text-rotation-alignment": "map", "text-pitch-alignment": "viewport", "text-max-angle": 45, "symbol-spacing": 220, "text-padding": 2,
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 16 if big else 15, 18, 18]})
             p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
         res.append(l)
         if i == "route":

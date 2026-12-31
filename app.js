@@ -143,10 +143,12 @@ function frame(now) {
   }
   const want = S.auto ? N.autoZoom(me.v, route && prog ? Math.max(0, (nextMan()?.along ?? Infinity) - place.along) : null) : fixed; cam += (want - cam) * (1 - Math.exp(-dt * 1.3));
   if (free && now > free && now > held) follow();
-  if (options || free || now < held) { const q = map.project(place.c); drawCar(q.x, q.y, place.h - map.getBearing()); drawn = ''; }
+  // Nur gezoomt: Die Karte folgt weiter dem Auto, aber mit dem gewählten Zoom.
+  const own = free && !moved && !options;
+  if (options || free && !own || now < held) { const q = map.project(place.c); drawCar(q.x, q.y, place.h - map.getBearing()); drawn = ''; }
   else {
     const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, drop = S.d3 ? .42 : .34, left = wide && nav() ? Math.min(.46 * W, 400) : 0;
-    const z = Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
+    const z = own ? map.getZoom() : Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
     const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.car, W, H, left].join();
     if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: H * drop, bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, H * (1 + drop) / 2, 0); }
   }
