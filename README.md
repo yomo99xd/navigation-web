@@ -2,6 +2,8 @@
 
 Testversion einer Navigations-App für das iPhone: Karte in Fahrtrichtung, 2D und 3D, Zielsuche, Routen, Ansagen, Tempolimit und Ampeln. Läuft in Safari und lässt sich über „Zum Home-Bildschirm“ im Vollbild öffnen.
 
+Adresse: https://yomo99xd.github.io/navigation-web/
+
 Reine statische Seite ohne Bauschritt. Der Standort bleibt im Browser. Nur für Route, Suche, Kartenausschnitt und Ampeln gehen Koordinaten an diese Dienste:
 
 - Karte: OpenFreeMap (OpenMapTiles, OpenStreetMap), Luftbild: Esri World Imagery
