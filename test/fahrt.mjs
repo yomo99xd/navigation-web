@@ -13,8 +13,8 @@ try {
   await p.tap('[data-a=such]'); await p.fill('#q', 'Dortmund Hauptbahnhof'); await p.waitForSelector('.row[data-p="0"]', { timeout: 20000 }); await shot('3-suche');
   await p.tap('.row[data-p="0"]'); await p.waitForSelector('[data-a=probe]', { timeout: 25000 }); await wait(5000); await shot('4-routen');
   await p.tap('[data-a=probe]'); await wait(25000); await shot('5-fahrt'); log.push('Limit: ' + await p.textContent('#lim') + ' Straße: ' + await p.textContent('#str'));
-  await p.tap('#komp'); await wait(9000); await shot('6-3d'); await p.tap('#turn'); await wait(700); await shot('7-liste'); await p.tap('#turn');
+  await p.evaluate(async () => { const e = document.querySelector('.maplibregl-canvas'); for (let i = 0; i < 12; i++) { e.dispatchEvent(new WheelEvent('wheel', { deltaY: 60, clientX: 196, clientY: 330, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 60)); } }); await wait(3500); await shot('6-gezoomt'); await p.tap('#mitte'); await wait(1500); await p.tap('#turn'); await wait(700); await shot('7-liste'); await p.tap('#turn');
   await p.tap('[data-a=zahn]'); await p.tap('[data-k=sat][data-v="1"]'); await p.tap('[data-a=zu]'); await wait(8000); await shot('8-satellit');
-  await p.tap('[data-a=zahn]'); await p.tap('[data-k=sat][data-v="0"]'); await p.tap('[data-k=d3][data-v="0"]'); await p.tap('[data-k=look][data-v=day]'); await p.tap('[data-a=zu]'); await wait(7000); await shot('9-tag');
+  await p.tap('[data-a=zahn]'); await p.tap('[data-k=sat][data-v="0"]'); await p.tap('[data-a=zu]'); await p.tap('#komp'); await wait(7000); await shot('91-von-oben'); await p.tap('[data-a=zahn]'); await p.tap('[data-k=d3][data-v="1"]'); await p.tap('[data-k=look][data-v=day]'); await p.tap('[data-a=zu]'); await wait(7000); await shot('92-tag');
 } catch (e) { log.push('FEHLER ' + e.stack); await shot('fehler').catch(() => {}); process.exitCode = 1; }
 fs.writeFileSync('bilder/log.txt', log.join('\n')); console.log(log.join('\n')); await b.close(); server.close(); if (log.some(l => l.startsWith('FEHLER'))) process.exitCode = 1;

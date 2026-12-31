@@ -5,7 +5,8 @@ import { icon, turn, ORT } from './icons.js';
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 0, auto: 1, car: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 const save = () => store.set('set', S);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const STIL = await (await fetch('stil.json')).json();
@@ -23,7 +24,7 @@ const lineOf = p => p.length > 1 ? feat({ type: 'LineString', coordinates: p }) 
 const night = () => S.sat || S.look === 'night' || S.look === 'auto' && dark;
 function style() {
   const sources = { map: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } };
-  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'ampeln', 'naechste-strasse']) sources[k] = { type: 'geojson', data: empty };
+  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'ampeln', 'manoever']) sources[k] = { type: 'geojson', data: empty };
   let layers = structuredClone(STIL[night() ? 'night' : 'day']).filter(l => (S.poi || l.id !== 'poi') && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
   if (S.sat) {
     // Luftbilder sind im Browser nur von einem anderen Anbieter als Apple möglich.
@@ -42,13 +43,11 @@ window.addEventListener('resize', () => { map.resize(); drawn = ''; });
 
 const sign = (id, w, h, draw, o = {}) => { const c = document.createElement('canvas'); c.width = w * 3; c.height = h * 3; const g = c.getContext('2d'); g.scale(3, 3); draw(g); map.addImage(id, g.getImageData(0, 0, w * 3, h * 3), { pixelRatio: 3, ...o }); };
 const rr = (g, i, r, f, w, h) => { g.fillStyle = f; g.beginPath(); g.roundRect(i, i, w - 2 * i, h - 2 * i, r); g.fill(); };
-const blase = (f, e) => id => sign(id, 44, 40, g => { g.beginPath(); g.moveTo(1, 39); g.lineTo(1, 10); g.arcTo(1, 1, 10, 1, 9); g.lineTo(34, 1); g.arcTo(43, 1, 43, 10, 9); g.lineTo(43, 23); g.arcTo(43, 32, 34, 32, 9); g.lineTo(14, 32); g.quadraticCurveTo(6, 33, 1, 39); g.closePath(); g.fillStyle = f; g.fill(); g.strokeStyle = e; g.lineWidth = .7; g.stroke(); }, { stretchX: [[42, 93]], stretchY: [[21, 75]], content: [42, 21, 93, 75] });
 const tafel = (f, e) => id => sign(id, 24, 20, g => { rr(g, .75, 4.5, f, 24, 20); g.strokeStyle = e; g.stroke(); }, { stretchX: [[18, 54]], stretchY: [[9, 51]], content: [18, 9, 54, 51] });
-const pfeil = f => id => sign(id, 16, 8, g => { g.fillStyle = f; g.fillRect(.5, 3.1, 11, 1.8); g.beginPath(); g.moveTo(10, .6); g.lineTo(15.5, 4); g.lineTo(10, 7.4); g.fill(); });
 const SIGN = {
   ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }),
-  'blase-nacht': blase('#62676b', '#777c80'), 'blase-tag': blase('#fff', '#c9c9c9'), 'blase-blau': blase('#387bf0', '#6aa0f8'),
-  'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa'), 'pfeil-nacht': pfeil('#c3cddb'), 'pfeil-tag': pfeil('#8a8f98') };
+  spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#1b3f8f'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
+  'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
 map.on('styleimagemissing', ({ id }) => {
   if (map.hasImage(id)) return;
   if (SIGN[id]) return SIGN[id](id);
@@ -77,24 +76,34 @@ function drawRoute() {
 }
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
 const number = s => /^([AB]) ?(\d+)$/.exec(s ?? '');
+function arrowAt(d) {
+  const p = route.line.slice(Math.max(0, d - 22), d + 24), end = Math.min(route.line.length, d + 24);
+  return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.line.at(end - 5), p.at(-1)) })] };
+}
 function drawSigns() {
   if (!ready) return;
-  const m = nextMan(), cur = here()?.name ?? '', key = [nav(), S.d3, m?.along, cur, signals.length].join('|');
+  const m = nextMan(), key = [nav(), S.d3, m?.along, signals.length].join('|');
   if (key === shownSigns) return; shownSigns = key;
   const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  show('blasen', nav()); show('blase-naechste', nav()); show('haus-3d', S.d3);
-  map.setLayerZoomRange('street-minor', 13.5, nav() ? 15 : 24); map.setLayerZoomRange('street-major', 12, nav() ? 15 : 24);
-  map.setFilter('blasen', ['all', ['match', ['get', 'class'], ['minor', 'tertiary', 'secondary', 'primary'], true, false], ['!=', ['get', 'name'], cur], ['!=', ['get', 'name'], m?.street ?? '']]);
-  put('naechste-strasse', m && m.kind !== 'ziel' && m.street && !number(m.street) ? feat({ type: 'Point', coordinates: route.line.at(m.along + 45) }, { name: m.street }) : empty);
+  show('haus-3d', S.d3); show('haus', !S.d3);
+  put('manoever', m && m.kind !== 'ziel' ? arrowAt(m.along) : empty);
   put('ampeln', nav() ? dots(signals) : empty);
 }
 
 // Von Hand verschieben und zoomen. Unterwegs folgt die Karte nach zehn Sekunden wieder dem Auto.
 const touched = e => { if (!e.originalEvent || !me) return; free = nav() ? performance.now() + 1e4 : Infinity; B.classList.add('hand'); };
 for (const t of ['dragstart', 'drag', 'zoomstart', 'zoom', 'rotate', 'pitch']) map.on(t, touched);
-function follow() { free = 0; drawn = ''; B.classList.remove('hand'); if (!S.auto) { fixed = Math.max(250, Math.min(20000, mpp() * innerHeight / .5359 / scale())); store.set('zoom', fixed); } }
+// Beim Auf- und Zuziehen bleibt das Auto an seiner Stelle, solange die Karte nicht verschoben wurde.
+let moved = false; map.on('dragstart', e => { if (e.originalEvent) moved = true; });
+map.scrollZoom.enable({ around: 'center' });
+map.getCanvasContainer().addEventListener('touchstart', e => {
+  if (e.touches.length < 2 || !me) return; const round = !moved && !options;
+  map.touchZoomRotate.enable(round ? { around: 'center' } : undefined); if (round) map.dragPan.disable();
+}, { capture: true, passive: true });
+window.addEventListener('touchend', e => { if (!e.touches.length) map.dragPan.enable(); }, { passive: true });
+function follow() { free = 0; moved = false; drawn = ''; B.classList.remove('hand'); if (!S.auto) { fixed = Math.max(250, Math.min(20000, mpp() * innerHeight / .5359 / scale())); store.set('zoom', fixed); } }
 const mpp = () => 40075016.7 * Math.cos(map.getCenter().lat * N.RAD) / (512 * 2 ** map.getZoom());
-const scale = () => (S.d3 ? .62 : 1) * Math.min(1, .6 + .4 * innerHeight / 800);
+const scale = () => (S.d3 ? .7 : 1) * Math.min(1, .6 + .4 * innerHeight / 800);
 // Liegt ein Finger auf der Karte, hält das Folgen an. Sonst bricht jede Kamerabewegung die Geste ab.
 let held = 0; const box = map.getCanvasContainer();
 for (const t of ['touchstart', 'mousedown', 'wheel']) box.addEventListener(t, () => { held = performance.now() + (t === 'wheel' ? 300 : 6e4); }, { capture: true, passive: true });
@@ -139,7 +148,7 @@ function frame(now) {
     const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, drop = S.d3 ? .42 : .34, left = wide && nav() ? Math.min(.46 * W, 400) : 0;
     const z = Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
     const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.car, W, H, left].join();
-    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 55 : 0, padding: { top: H * drop, bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, H * (1 + drop) / 2, 0); }
+    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: H * drop, bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, H * (1 + drop) / 2, 0); }
   }
   if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); drawSigns(); }
 }
@@ -212,7 +221,7 @@ function begin(r, simulate) {
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
     ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain').then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
 }
-const follow0 = () => { free = 0; drawn = ''; B.classList.remove('hand'); };
+const follow0 = () => { free = 0; moved = false; drawn = ''; B.classList.remove('hand'); };
 function signalsNear(d) {
   const r = route; if (signalsTo >= r.line.length || d < signalsTo - 3000) return; const from = signalsTo; signalsTo = Math.min(r.line.length, from + N.CHUNK);
   ask(OVERPASS, 'data=' + encodeURIComponent(N.signalQuery(r.line, from)), 'application/x-www-form-urlencoded').then(x => { if (route === r) signals = [...signals, ...N.mergeSignals(x.elements, r.line, from)].slice(-200); }, () => {});
@@ -300,7 +309,7 @@ B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typin
 B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-$('mitte').innerHTML = icon('mitte'); bar(); B.classList.toggle('day', !night());
+$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('day', !night());
 if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('tip').remove();
 // Standort, Sprache und wacher Bildschirm sind auf dem iPhone erst nach einem Fingertipp erlaubt.
 $('los').addEventListener('click', () => { if (speech) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speech.speak(u); } $('start').remove(); locate.start(); awake(); });

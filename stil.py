@@ -1,10 +1,56 @@
 """Erzeugt stil.json aus den Kartenstilen der iPhone-App (night.json, day.json aus den Kerntests, STYLE_OUT)."""
 import json, sys
 out = {}
+
+def stops(*p): return ["interpolate", ["exponential", 1.6], ["zoom"], *p]
+# Straßen wachsen nah heran fast wie echte Fahrbahnen, große deutlich breiter als kleine.
+WIDTH = {
+    "service": (14, .8, 15, 1.8, 16, 4.5, 17, 8, 18, 14, 20, 48),
+    "minor": (12, .8, 13, 1.6, 14, 3, 15, 5.4, 16, 9, 17, 15, 18, 26, 20, 92),
+    "medium": (9, .8, 12, 2, 13, 3, 14, 4.8, 15, 7.6, 16, 12, 17, 19, 18, 33, 20, 116),
+    "primary": (7, .8, 10, 2, 12, 3, 13, 4.2, 14, 6, 15, 9, 16, 14, 17, 22, 18, 38, 20, 132),
+    "major": (5, .8, 10, 2.6, 12, 3.8, 13, 5, 14, 7, 15, 10.5, 16, 16, 17, 25, 18, 42, 20, 146),
+}
+ROUTE = (8, 4, 13, 5.5, 14, 6.5, 15, 8.5, 16, 12, 17, 18, 18, 30, 20, 104)
+
+def web(layers, night):
+    """Kartenaufbau der Web-App: Farben wie bisher, Straßen, Namen und Häuser wie in der Zielführung mit schrägem Blick."""
+    res = []
+    for l in layers:
+        i, p, o = l["id"], l.get("paint", {}), l.get("layout", {})
+        if i in ("blasen", "blase-naechste", "einbahn"): continue
+        for kind, w in WIDTH.items():
+            if i == "road-" + kind: p["line-width"] = stops(*w)
+            if i == "rand-" + kind: p["line-width"] = stops(*(x if k % 2 == 0 else round(x + 2, 1) for k, x in enumerate(w)))
+        if i == "path": p["line-width"] = stops(14.5, .6, 17, 2, 20, 8)
+        if i == "haus-3d": p["fill-extrusion-opacity"] = .62 if night else .75
+        if i in ("route", "route-alternatives"): p["line-width"] = stops(*ROUTE)
+        if i == "route-casing":
+            p["line-width"] = stops(*(x if k % 2 == 0 else x + 2.5 for k, x in enumerate(ROUTE)))
+            p["line-color"] = "#1b3f8f" if night else p["line-color"]
+        if i in ("street-minor", "street-major"):
+            big = i == "street-major"
+            o.pop("text-letter-spacing", None)
+            o.update({"text-field": ["coalesce", ["get", "name:de"], ["get", "name"]], "text-font": ["Inter Medium", "sans-serif"],
+                      "text-rotation-alignment": "map", "text-pitch-alignment": "viewport", "text-max-angle": 35, "symbol-spacing": 380, "text-padding": 4,
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 17 if big else 16, 18, 20]})
+            p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
+        res.append(l)
+        if i == "route":
+            line = {"line-cap": "round", "line-join": "round"}
+            # Weißer Pfeil auf der Fahrbahn an der nächsten Abbiegung
+            res += [{"id": "pfeil-rand", "type": "line", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "LineString"], "layout": line,
+                     "paint": {"line-color": "#1b3f8f", "line-width": stops(14.5, 6, 16, 10, 17, 15, 18, 24, 20, 80)}},
+                    {"id": "pfeil", "type": "line", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "LineString"], "layout": line,
+                     "paint": {"line-color": "#ffffff", "line-width": stops(14.5, 4, 16, 7.5, 17, 12, 18, 20, 20, 70)}},
+                    {"id": "pfeil-spitze", "type": "symbol", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "Point"],
+                     "layout": {"icon-image": "spitze", "icon-rotate": ["get", "h"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True,
+                                "icon-size": stops(14.5, .4, 16, .72, 17, 1.1, 18, 1.8, 20, 6)}}]
+    return res
 for n in ("night", "day"):
     s = json.load(open(f"{sys.argv[1]}/{n}.json"))
     for l in s["layers"]:
         f = l.get("layout", {}).get("text-font")
         if f: l["layout"]["text-font"] = ["Inter Bold" if "SemiBold" in f[0] else "Inter Medium", "sans-serif"]
-    out[n] = s["layers"]
+    out[n] = web(s["layers"], n == "night")
 json.dump(out, open("stil.json", "w"), ensure_ascii=False, separators=(",", ":"))
