@@ -8,6 +8,9 @@ assert.equal(r.man.length, 2); assert.equal(r.man[0].kind, 'links'); assert.ok(M
 const t = new N.Tracker(r); let u = t.update(N.offset(pts[5], 0, 8), 5, 90); assert.ok(Math.abs(u.along - 500) < 2 && !u.off); assert.equal(N.nextIndex(r, u.along), 0); assert.equal(N.nextIndex(r, 2100), 1);
 for (let i = 0; i < 3; i++) u = t.update(N.offset(pts[8], 180, 200), 5, 180); assert.ok(u.off);
 assert.ok(new N.Tracker(r).update(pts[40], 5, 0).arrived);
+// Wenden auf derselben Straße: Die Stelle darf nicht auf den falschen Ast springen.
+{ const o = [7, 51.5], w = new N.Line([o, N.offset(o, 90, 250), N.offset(o, 90, 300), N.offset(o, 90, 250), o]), k = new N.Tracker({ line: w });
+  for (let d = 0; d < 570; d += 6) assert.ok(Math.abs(k.update(w.at(d), 5, N.bearing(w.at(d), w.at(d + 8))).along - d) < 9, 'Wenden bei ' + d); }
 const v = new N.Voice(), m = r.man[0]; assert.equal(v.prompt(0, m, 1900, 30), 'In 2 Kilometern: Links auf die B 70.'); assert.equal(v.prompt(0, m, 1800, 30), ''); assert.equal(v.prompt(0, m, 990, 30), 'In einem Kilometer: Links auf die B 70.'); assert.equal(v.prompt(0, m, 400, 30), 'In 400 Metern: Links auf die B 70.'); assert.equal(v.prompt(0, m, 100, 30), 'Links auf die B 70.');
 assert.equal(new N.Voice().prompt(0, m, 1900, 10), '');
 const road = N.parseRoad({ shape: enc(pts), edges: [{ begin_shape_index: 0, end_shape_index: 20, speed_limit: 50, names: ['A-Weg'] }, { begin_shape_index: 20, end_shape_index: 40, speed_limit: 'unlimited' }] }, r.line.length);

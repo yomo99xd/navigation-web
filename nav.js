@@ -40,14 +40,16 @@ export class Line {
     const o = [this.at(from)]; for (let i = this.index(from) + 1; i < this.c.length && this.c[i] < to; i++) if (this.c[i] > from) o.push(this.p[i]);
     return [...o, this.at(to)];
   }
-  /** Nächster Punkt. Mit Fenster nur in der Nähe der letzten Stelle, damit Kreuzungen keinen Sprung auslösen. */
-  project(c, lo = -Infinity, hi = Infinity) {
-    const k = Math.cos(c[1] * RAD), m = EARTH * RAD; let best = null;
+  /** Nächster Punkt. Mit Fenster nur in der Nähe der letzten Stelle, damit Kreuzungen keinen Sprung auslösen.
+      Führt die Route dieselbe Straße zurück, entscheiden Fahrtrichtung und Nähe zur letzten Stelle. */
+  project(c, lo = -Infinity, hi = Infinity, course = null, last = null) {
+    const k = Math.cos(c[1] * RAD), m = EARTH * RAD; let best = null, least = Infinity;
     for (let i = 1; i < this.p.length; i++) {
       if (this.c[i] < lo || this.c[i - 1] > hi) continue;
       const a = this.p[i - 1], b = this.p[i], ax = (a[0] - c[0]) * k * m, ay = (a[1] - c[1]) * m, dx = (b[0] - a[0]) * k * m, dy = (b[1] - a[1]) * m, l = dx * dx + dy * dy;
       if (!l) continue; const t = clamp(-(ax * dx + ay * dy) / l, 0, 1), d = Math.hypot(ax + t * dx, ay + t * dy);
-      if (!best || d < best.lateral) best = { along: this.c[i - 1] + t * (this.c[i] - this.c[i - 1]), lateral: d, bearing: bearing(a, b), point: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
+      const along = this.c[i - 1] + t * (this.c[i] - this.c[i - 1]), cost = d + (course != null && Math.abs(delta(course, bearing(a, b))) > 110 ? 30 : 0) + (last == null ? 0 : Math.abs(along - last) * .02);
+      if (cost < least) least = cost, best = { along, lateral: d, bearing: bearing(a, b), point: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
     }
     return best;
   }
@@ -95,8 +97,8 @@ export class Tracker {
   constructor(route) { this.r = route; this.last = null; this.strikes = 0; }
   update(pos, accuracy, course) {
     const L = this.r.line, limit = 40 + clamp(accuracy || 0, 0, 60);
-    let p = this.last == null ? null : L.project(pos, Math.max(0, this.last - 60), this.last + 400);
-    if (!p || p.lateral > limit) p = L.project(pos) ?? p;
+    let p = this.last == null ? null : L.project(pos, Math.max(0, this.last - 60), this.last + 400, course, this.last);
+    if (!p || p.lateral > limit) p = L.project(pos, undefined, undefined, course) ?? p;
     if (!p) return null;
     const wrong = course != null && Math.abs(delta(course, p.bearing)) > 120;
     this.strikes = p.lateral > limit || wrong && p.lateral > 15 ? this.strikes + 1 : 0;
