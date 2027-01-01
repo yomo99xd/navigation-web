@@ -11,6 +11,14 @@ assert.ok(new N.Tracker(r).update(pts[40], 5, 0).arrived);
 // Wenden auf derselben Straße: Die Stelle darf nicht auf den falschen Ast springen.
 { const o = [7, 51.5], w = new N.Line([o, N.offset(o, 90, 250), N.offset(o, 90, 300), N.offset(o, 90, 250), o]), k = new N.Tracker({ line: w });
   for (let d = 0; d < 570; d += 6) assert.ok(Math.abs(k.update(w.at(d), 5, N.bearing(w.at(d), w.at(d + 8))).along - d) < 9, 'Wenden bei ' + d); }
+// Zwischenstopp: zwei Etappen werden eine Route, das Ziel bleibt am Ende. Hin und zurück darf nicht sofort als angekommen gelten.
+{ const A = [7, 51.5], M = N.offset(A, 90, 1000), leg = (a, b) => ({ shape: enc([a, N.offset(a, N.bearing(a, b), 500), b]), maneuvers: [{ type: 1, instruction: 'Los', length: .5, begin_shape_index: 0 }, { type: 10, instruction: 'Rechts', length: .5, begin_shape_index: 1 }, { type: 4, instruction: 'Ziel', length: 0, begin_shape_index: 2 }] });
+  const [z] = N.parseRoutes({ trip: { summary: { time: 200 }, legs: [leg(A, M), leg(M, A)] } });
+  assert.deepEqual(z.man.map(m => m.kind), ['rechts', 'halt', 'rechts', 'ziel']); assert.ok(Math.abs(z.halts[0] - 1000) < 1 && Math.abs(z.man[2].along - 1500) < 1 && Math.abs(z.line.length - 2000) < 1);
+  const k = new N.Tracker(z); assert.ok(!k.update(A, 5, null).arrived); k.update(N.offset(A, 0, 300), 5, null); assert.ok(!k.update(A, 5, null).arrived);
+  for (let d = 0; d < 990; d += 10) k.update(z.line.at(d), 5, 90); k.next(z.halts[0]); for (let d = 1000; d < 1970; d += 10) assert.ok(Math.abs(k.update(z.line.at(d), 5, 270).along - d) < 9); assert.ok(k.update(A, 5, 270).arrived);
+  const q = N.routeRequest(A, null, A, {}, 2, [M]); assert.equal(q.locations.length, 3); assert.equal(q.alternates, 0); assert.equal(q.locations[1].lon, M[0]);
+  assert.equal(new N.Voice().prompt(0, z.man[1], 500, 10), 'In 500 Metern erreichst du deinen Zwischenstopp.'); }
 const v = new N.Voice(), m = r.man[0]; assert.equal(v.prompt(0, m, 1900, 30), 'In 2 Kilometern: Links auf die B 70.'); assert.equal(v.prompt(0, m, 1800, 30), ''); assert.equal(v.prompt(0, m, 990, 30), 'In einem Kilometer: Links auf die B 70.'); assert.equal(v.prompt(0, m, 400, 30), 'In 400 Metern: Links auf die B 70.'); assert.equal(v.prompt(0, m, 100, 30), 'Links auf die B 70.');
 assert.equal(new N.Voice().prompt(0, m, 1900, 10), '');
 const road = N.parseRoad({ shape: enc(pts), edges: [{ begin_shape_index: 0, end_shape_index: 20, speed_limit: 50, names: ['A-Weg'] }, { begin_shape_index: 20, end_shape_index: 40, speed_limit: 'unlimited' }] }, r.line.length);

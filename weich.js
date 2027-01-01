@@ -94,6 +94,12 @@
       // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
       for (const e of list) if (e.type === 3) e.rough = e.parts.map(r => soft(r, true, 4 * unit, () => 1.5 * unit, .5, 1));
       for (const [n, d] of [['schatten1', .6], ['schatten2', 1.8], ['schatten3', 3.2]]) write(n, e => e.type === 3 && Math.abs(area(e.rough[0])) > 12 * unit * unit ? e.rough.map(r => inset(r, -d * unit)) : null);
+      // Weiter weg stehen größere Blöcke: Winziges fällt weg, der Rest wächst und verschmilzt mit den Nachbarn.
+      for (const e of list) e.size = e.type === 3 && e.rough[0] ? Math.abs(area(e.rough[0])) / unit / unit : 0;
+      for (const [n, d, min, dach] of [['gross1', 2, 30, 1.6], ['gross2', 4.5, 55, 2.6]]) {
+        write(n, e => e.size > min ? (e.block = e.rough.slice(0, 1).map(r => inset(r, -d * unit)).concat(e.size > 900 ? e.rough.slice(1).filter(r => Math.abs(area(r)) > 260 * unit * unit).map(r => inset(r, -d * unit)) : [])) : null);
+        write(n + 'd', e => e.size > min ? e.block.map(r => inset(r, dach * unit)) : null);
+      }
     } else if (name === 'transportation') {
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
       const ends = new Map(), add = v => { const k = key(v[0], v[1]); ends.set(k, (ends.get(k) ?? 0) + 1); }; for (const e of list) if (e.type === 2) for (const r of e.parts) { add(r[0]); add(r.at(-1)); }

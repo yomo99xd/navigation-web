@@ -83,31 +83,34 @@ export class Soft {
 
 const KIND = { 4: 'ziel', 5: 'ziel', 6: 'ziel', 9: 'halbrechts', 10: 'rechts', 11: 'scharfrechts', 12: 'wenden', 13: 'wenden', 14: 'scharflinks', 15: 'links', 16: 'halblinks', 18: 'halbrechts', 19: 'halblinks', 20: 'halbrechts', 21: 'halblinks', 23: 'halbrechts', 24: 'halblinks', 25: 'einfaedeln', 37: 'einfaedeln', 38: 'einfaedeln', 26: 'kreisel', 27: 'kreisel' };
 
-export function routeRequest(from, course, to, o, alternates) {
+export function routeRequest(from, course, to, o, alternates, stops = []) {
   const start = { lat: from[1], lon: from[0] };
   if (course != null) { start.heading = Math.round(course) % 360; start.heading_tolerance = 60; }
-  return { locations: [start, { lat: to[1], lon: to[0] }], costing: 'auto', costing_options: { auto: { use_tolls: o.toll ? 0 : .5, use_highways: o.bab ? 0 : 1 } }, alternates, language: 'de-DE', units: 'kilometers' };
+  return { locations: [start, ...[...stops, to].map(c => ({ lat: c[1], lon: c[0] }))], costing: 'auto', costing_options: { auto: { use_tolls: o.toll ? 0 : .5, use_highways: o.bab ? 0 : 1 } }, alternates: stops.length ? 0 : alternates, language: 'de-DE', units: 'kilometers' };
 }
 
 export function parseRoutes(r) {
   return [r.trip, ...(r.alternates ?? []).map(a => a.trip)].map(parseTrip).filter(Boolean);
 }
 function parseTrip(trip) {
-  const leg = trip?.legs?.[0]; if (!leg) return null;
-  const raw = decode(leg.shape), along = [0]; for (let i = 1; i < raw.length; i++) along.push(along[i - 1] + dist(raw[i - 1], raw[i]));
-  const line = new Line(raw); if (line.p.length < 2) return null;
+  if (!trip?.legs?.length) return null;
+  // Jeder Zwischenstopp beginnt eine eigene Etappe. Hier werden sie zu einer durchgehenden Route, `halts` merkt sich die Stellen.
+  const raw = [], first = []; for (const l of trip.legs) { first.push(raw.length); for (const q of decode(l.shape)) raw.push(q); }
+  const along = [0]; for (let i = 1; i < raw.length; i++) along.push(along[i - 1] + dist(raw[i - 1], raw[i]));
+  const line = new Line(raw); if (line.p.length < 2) return null; const halts = first.slice(1).map(i => along[i - 1]);
   const man = [], share = {};
-  for (const s of leg.maneuvers) {
+  trip.legs.forEach((leg, k) => { for (const s of leg.maneuvers) {
     const via = s.street_names?.at(-1); if (via) share[via] = (share[via] ?? 0) + s.length;
-    if (s.type >= 1 && s.type <= 3 || along[s.begin_shape_index] == null) continue; // Losfahren
+    if (s.type >= 1 && s.type <= 3 || along[first[k] + s.begin_shape_index] == null) continue; // Losfahren
+    if (s.type >= 4 && s.type <= 6 && k < halts.length) { man.push({ along: halts[k], text: 'Zwischenstopp', kind: 'halt', street: '', exit: '', toward: '', spoken: '' }); continue; }
     const names = s.begin_street_names ?? s.street_names ?? [], last = man.at(-1);
     // Die Ausfahrt gehört zum Kreisverkehr und ist keine eigene Anweisung.
     if (s.type === 27 && last?.kind === 'kreisel') { last.street ||= names[0] ?? ''; continue; }
     const g = s.sign ?? {}, toward = (g.exit_toward_elements ?? []).slice(0, 2).map(e => e.text).join(', ');
-    man.push({ along: along[s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
-  }
+    man.push({ along: along[first[k] + s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
+  } });
   if (man.at(-1)?.kind !== 'ziel') man.push({ along: line.length, text: 'Du hast dein Ziel erreicht.', kind: 'ziel', street: '', exit: '', toward: '', spoken: '' });
-  return { line, soft: new Soft(line), man, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
+  return { line, soft: new Soft(line), man, halts, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
 }
 
 /** Tempolimit und Straßenname je Abschnitt. Passt die Strecke nicht zur Route, lieber kein Schild als ein falsches. */
@@ -120,16 +123,18 @@ export const sectionAt = (s, d) => { let lo = 0, hi = s.length; while (lo < hi) 
 
 /** Verfolgt die Position auf der Route. Drei Messungen daneben gelten als abgewichen. */
 export class Tracker {
-  constructor(route) { this.r = route; this.last = null; this.strikes = 0; }
+  constructor(route) { this.r = route; this.last = null; this.strikes = 0; this.from = 0; this.to = route.halts?.[0] ?? Infinity; }
+  /** Nach einem Zwischenstopp zählt nur noch die nächste Etappe. Vorher kann die Position nicht an ihm vorbei springen. */
+  next(from, to = Infinity) { this.from = Math.max(0, from - 60); this.to = to; }
   update(pos, accuracy, course) {
     const L = this.r.line, limit = 40 + clamp(accuracy || 0, 0, 60);
     let p = this.last == null ? null : L.project(pos, Math.max(0, this.last - 60), this.last + 400, course, this.last);
-    if (!p || p.lateral > limit) p = L.project(pos, undefined, undefined, course) ?? p;
+    if (!p || p.lateral > limit) p = L.project(pos, this.from, this.to, course) ?? p;
     if (!p) return null;
     const wrong = course != null && Math.abs(delta(course, p.bearing)) > 120;
     this.strikes = p.lateral > limit || wrong && p.lateral > 15 ? this.strikes + 1 : 0;
     if (p.lateral <= limit) this.last = p.along;
-    return { ...p, off: this.strikes >= 3, near: p.lateral <= limit, arrived: L.length - p.along < 25 && p.lateral <= limit };
+    return { ...p, off: this.strikes >= 3, near: p.lateral <= limit, arrived: this.to === Infinity && L.length - p.along < 25 && p.lateral <= limit };
   }
 }
 export const nextIndex = (r, along) => { const i = r.man.findIndex(m => m.along > along + 3); return i < 0 ? r.man.length - 1 : i; };
@@ -150,9 +155,9 @@ export class Voice {
     if (i !== this.i) { this.i = i; this.s = -1; }
     const w = Math.max(v, 4), s = d <= Math.max(35, w * 5) ? 3 : d <= Math.max(200, w * 15) ? 2 : d <= 1000 ? 1 : d <= 2000 && v > 19 ? 0 : -1;
     if (s <= this.s) return ''; this.s = s;
-    if (s === 3) return m.kind === 'ziel' ? '' : m.spoken;
+    if (s === 3) return m.kind === 'ziel' || m.kind === 'halt' ? '' : m.spoken;
     const t = spokenKm(s === 1 && d > 900 ? 1000 : s === 0 && d > 1850 ? 2000 : d);
-    return m.kind === 'ziel' ? `In ${t} erreichst du dein Ziel.` : `In ${t}: ${m.spoken}`;
+    return m.kind === 'halt' ? `In ${t} erreichst du deinen Zwischenstopp.` : m.kind === 'ziel' ? `In ${t} erreichst du dein Ziel.` : `In ${t}: ${m.spoken}`;
   }
 }
 

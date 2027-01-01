@@ -14,7 +14,7 @@ const STIL = await (await fetch('stil.json')).json();
 
 // ---------- Zustand ----------
 let me = null;            // letzte Messung {c, course, v, acc, t}
-let route = null, track = null, prog = null, road = [], dest = null, options = null, sel = 0, sim = null, signals = [], signalsTo = 0;
+let route = null, track = null, prog = null, road = [], dest = null, options = null, sel = 0, sim = null, signals = [], signalsTo = 0, stops = [], back = null, pin = false;
 let heading = new N.Heading(), voice = new N.Voice(), cam = 550, fixed = store.get('zoom', 900), dark = true, asked = 0, last = null;
 let free = 0;             // bis wann die Karte von Hand verschoben bleibt
 const nav = () => !!route;
@@ -25,7 +25,7 @@ const lineOf = p => p.length > 1 ? feat({ type: 'LineString', coordinates: p }) 
 const night = () => S.sat || S.look === 'night' || S.look === 'auto' && dark;
 function style() {
   const sources = { map: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } };
-  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'ampeln', 'manoever']) sources[k] = { type: 'geojson', data: empty };
+  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'etappen', 'ampeln', 'manoever']) sources[k] = { type: 'geojson', data: empty };
   let layers = structuredClone(STIL[night() ? 'night' : 'day']).filter(l => (S.poi || l.id !== 'poi') && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
   if (S.sat) {
     // Luftbilder sind im Browser nur von einem anderen Anbieter als Apple möglich.
@@ -37,6 +37,8 @@ function style() {
   if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; }
   const at = layers.findIndex(l => l.id === 'route-casing');
   layers.splice(at, 0, ...layers.filter(l => l.source === 'route').map(l => ({ ...structuredClone(l), id: l.id + '-fern', source: 'route-fern' })));
+  // Nummern für Zwischenstopps, Flagge für das Endziel
+  layers.push({ id: 'etappen', type: 'symbol', source: 'etappen', layout: { 'icon-image': ['concat', 'etappe-', ['get', 'n']], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, .85, 16, 1, 19, 1.5] } });
   // Weiches Licht von schräg hinten, damit runde Wände sanft verlaufen
   return { version: 8, sources, layers, light: { anchor: 'viewport', position: [1.5, 205, 50], color: '#ffffff', intensity: night() ? .28 : .2 } };
 }
@@ -63,8 +65,14 @@ const SIGN = {
   ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }, { k: 2 }),
   spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = S.rot ? '#5e0a12' : '#12406e'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
   'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
+const nadel = (id, n) => sign(id, 38, 48, (g, r) => {
+  const f = n === 'ziel' ? ['#4cc3ff', '#1463b4'] : ['#ffc46b', '#e0812a'], v = g.createLinearGradient(0, 3, 0, 44); v.addColorStop(0, f[0]); v.addColorStop(1, f[1]);
+  g.beginPath(); g.moveTo(19, 45); g.bezierCurveTo(15, 37, 4, 30, 4, 18); g.arc(19, 18, 15, Math.PI, 0); g.bezierCurveTo(34, 30, 23, 37, 19, 45); g.closePath();
+  g.save(); g.shadowColor = '#000a'; g.shadowBlur = 3 * r; g.shadowOffsetY = 1 * r; g.fillStyle = v; g.fill(); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff';
+  if (n === 'ziel') { g.fillRect(12.5, 9, 2, 18); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) g.fillRect(14.5 + i * 3, 9 + j * 3.3, 3, 3.3); } else { g.font = '700 18px "Inter Bold",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 19, 18.8); }
+}, { k: 1.5 });
 map.on('styleimagemissing', ({ id }) => {
-  if (map.hasImage(id)) return;
+  if (map.hasImage(id)) return; if (id.startsWith('etappe-')) return nadel(id, id.slice(7));
   if (SIGN[id]) return SIGN[id](id);
   const o = ORT[id.replace('poi-', '')]; if (!o) return;
   sign(id, 32, 32, knopf(o[0], o[1]), { k: 2.5 });
@@ -82,13 +90,14 @@ function drawRoute() {
   if (options) {
     put('route', lineOf(options[sel].soft.line.p)); put('route-fern', empty);
     put('route-alternatives', { type: 'FeatureCollection', features: options.filter((_, i) => i !== sel).map(r => lineOf(r.soft.line.p)) });
-    put('target', dots([options[sel].line.p.at(-1)])); farFrom = -1; return;
+    put('target', offered ? dots([offered.c]) : empty); pins(); farFrom = -1; return;
   }
-  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives']) put(k, empty); put('target', offered ? dots([offered.c]) : empty); farFrom = -1; return; }
+  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives']) put(k, empty); put('target', offered ? dots([offered.c]) : empty); pins(); farFrom = -1; return; }
   const d = place.along ?? 0, base = Math.floor(d / STEP) * STEP + NEAR;
-  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', dots([route.line.p.at(-1), ...offered ? [offered.c] : []])); }
+  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', offered ? dots([offered.c]) : empty); pins(); }
   put('route', lineOf(route.soft.slice(d, base)));
 }
+const pins = () => put('etappen', dest && (options || nav()) ? { type: 'FeatureCollection', features: [...stops.map((p, i) => feat({ type: 'Point', coordinates: p.c }, { n: String(i + 1) })), feat({ type: 'Point', coordinates: dest.c }, { n: 'ziel' })] } : empty);
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
 const number = s => /^([AB]) ?(\d+)$/.exec(s ?? '');
 function arrowAt(d) {
@@ -100,13 +109,13 @@ function drawSigns() {
   const m = nextMan(), key = [nav(), S.d3, m?.along, signals.length].join('|');
   if (key === shownSigns) return; shownSigns = key;
   const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  for (const l of ['haus-3d', 'dach1', 'dach2', 'schatten1', 'schatten2', 'schatten3']) show(l, S.d3); show('haus', !S.d3);
+  for (const l of ['haus-3d', 'dach1', 'dach2', 'gross1', 'gross1d', 'gross2', 'gross2d', 'schatten1', 'schatten2', 'schatten3']) show(l, S.d3); for (const l of ['haus', 'haus-gross1', 'haus-gross2']) show(l, !S.d3);
   put('manoever', m && m.kind !== 'ziel' ? arrowAt(m.along) : empty);
   put('ampeln', nav() ? dots(signals) : empty);
 }
 
 // Von Hand verschieben und zoomen. Unterwegs folgt die Karte nach zehn Sekunden wieder dem Auto.
-const touched = e => { if (!e.originalEvent || !me) return; free = nav() ? performance.now() + 1e4 : Infinity; B.classList.add('hand'); };
+const touched = e => { if (!e.originalEvent || !me) return; free = nav() && !pin ? performance.now() + 1e4 : Infinity; B.classList.add('hand'); };
 for (const t of ['dragstart', 'drag', 'zoomstart', 'zoom', 'rotate', 'pitch']) map.on(t, touched);
 // Beim Auf- und Zuziehen bleibt das Auto an seiner Stelle, solange die Karte nicht verschoben wurde.
 let moved = false; map.on('dragstart', e => { if (e.originalEvent) moved = true; });
@@ -127,7 +136,7 @@ for (const t of ['touchend', 'touchcancel', 'mouseup']) window.addEventListener(
 let press = null, pressed = 0, fired = false, finger = 0; const ring = $('halt');
 const unpress = () => { if (press) clearTimeout(press.t); press = null; ring.className = ''; };
 map.on('touchstart', e => {
-  unpress(); fired = false; finger = performance.now(); if (e.points.length !== 1 || options || !me) return; const c = e.lngLat.toArray();
+  unpress(); fired = false; finger = performance.now(); if (e.points.length !== 1 || options || pin || !me) return; const c = e.lngLat.toArray();
   ring.style.left = e.point.x + 'px'; ring.style.top = e.point.y + 'px'; ring.className = 'on';
   press = { at: e.point, t: setTimeout(() => { unpress(); fired = true; offer({ name: '', detail: '', c }); }, 2000) };
 });
@@ -137,10 +146,10 @@ box.addEventListener('contextmenu', e => { if (performance.now() - finger < 5000
 map.on('contextmenu', e => { if (!options && performance.now() - finger > 5000) offer({ name: '', detail: '', c: e.lngLat.toArray() }); });
 const ART = { park: 'Park', garden: 'Garten', school: 'Schule', college: 'Hochschule', museum: 'Museum', attraction: 'Sehenswürdigkeit', swimming: 'Schwimmbad', hospital: 'Krankenhaus', fuel: 'Tankstelle', charging_station: 'Ladestation', parking: 'Parkplatz', grocery: 'Einkaufen', restaurant: 'Restaurant', cafe: 'Café' };
 map.on('click', e => {
-  if (options || fired && performance.now() - pressed < 700) return; const { x, y } = e.point, R = 20;
-  const near = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
+  if (options && !pin || fired && performance.now() - pressed < 700) return; const { x, y } = e.point, R = 20;
+  if (pin) free = Infinity; const near = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
   const f = map.getLayer('poi') ? map.queryRenderedFeatures([[x - R, y - R], [x + R, y + R]], { layers: ['poi'] }).filter(f => f.geometry.type === 'Point').sort((a, b) => near(a) - near(b))[0] : null;
-  if (f) { const p = f.properties, art = ART[p.class] ?? 'Ort'; offer({ name: p['name:de'] ?? p.name ?? art, detail: '', c: f.geometry.coordinates }, art); } else if (offered) dismiss();
+  if (f) { const p = f.properties, art = ART[p.class] ?? 'Ort'; offer({ name: p['name:de'] ?? p.name ?? art, detail: '', c: f.geometry.coordinates }, art); } else if (pin) offer({ name: '', detail: '', c: e.lngLat.toArray() }); else if (offered) dismiss();
 });
 
 // ---------- Auto und Kamera, jedes Bild ----------
@@ -206,7 +215,10 @@ function onFix(f) {
   if (track) {
     const p = track.update(f.c, f.acc, f.v > 3 ? f.course : null);
     if (p) {
-      prog = p; signalsNear(p.along);
+      prog = p; signalsNear(p.along); const halt = route.etappen[0];
+      if (halt && (p.near && p.along > halt.along - 30 || f.v < 1.5 && N.dist(f.c, halt.p.c) < 60)) {
+        route.etappen.shift(); stops = stops.filter(s => s !== halt.p); track.next(halt.along, route.etappen[0]?.along); pins(); say(`Zwischenstopp erreicht: ${halt.p.name}.`);
+      }
       if (p.arrived) return arrive();
       if (p.off) reroute(); else {
         rb = p.bearing; const i = N.nextIndex(route, p.along), t = voice.prompt(i, route.man[i], route.man[i].along - p.along, f.v); if (t) say(t);
@@ -246,22 +258,36 @@ async function ask(url, body, type) {
   try { const r = await fetch(url, { signal: c.signal, referrerPolicy: 'origin', ...body && { method: 'POST', body, headers: { 'Content-Type': type } } }); if (!r.ok) throw Object.assign(Error('Dienst'), { status: r.status }); return await r.json(); } finally { clearTimeout(t); }
 }
 const course = () => me.v > 3 ? me.course : null;
-const routes = async n => N.parseRoutes(await ask(ROUTER + '/route?json=' + encodeURIComponent(JSON.stringify(N.routeRequest(me.c, course(), dest.c, S, n)))));
+const routes = async n => { const via = [...stops], r = N.parseRoutes(await ask(ROUTER + '/route?json=' + encodeURIComponent(JSON.stringify(N.routeRequest(me.c, course(), dest.c, S, n, via.map(p => p.c)))))); for (const x of r) { x.etappen = x.halts.map((along, i) => ({ along, p: via[i] })); x.man.filter(m => m.kind === 'halt').forEach((m, i) => { m.name = via[i]?.name; }); } return r; };
+const merken = p => { if (p.name !== 'Punkt auf der Karte') store.set('recent', [p, ...store.get('recent', []).filter(q => q.name + q.detail !== p.name + p.detail)].slice(0, 12)); };
+const klage = e => toast(e.status === 400 ? 'Zu diesem Ziel wurde keine Route gefunden.' : navigator.onLine === false ? 'Keine Internetverbindung.' : 'Der Routendienst antwortet gerade nicht. Versuch es gleich noch einmal.', 6e3);
 let job = 0;
-async function goTo(p) {
+async function goTo(p, keep = false) {
   if (!me) return toast('Dein Standort wird noch gesucht. Versuch es gleich noch einmal.');
-  const old = dest, id = ++job; dest = p; close(); toast('Route wird berechnet …', 2e4);
-  if (p.name !== 'Punkt auf der Karte') store.set('recent', [p, ...store.get('recent', []).filter(q => q.name + q.detail !== p.name + p.detail)].slice(0, 12));
+  const was = back ?? { dest, stops }, id = ++job; if (nav()) back = was; dest = p; if (!keep) stops = []; close(); toast('Route wird berechnet …', 2e4); merken(p);
   try { const r = await routes(2); if (id !== job) return; if (!r.length) throw { status: 400 }; options = r; sel = 0; quiet(); drawRoute(); choose(); }
-  catch (e) { if (id !== job) return; dest = nav() ? old : null; toast(e.status === 400 ? 'Zu diesem Ziel wurde keine Route gefunden.' : navigator.onLine === false ? 'Keine Internetverbindung.' : 'Der Routendienst antwortet gerade nicht. Versuch es gleich noch einmal.', 6e3); }
+  catch (e) { if (id !== job) return; options = null; ({ dest, stops } = nav() ? was : { dest: null, stops: [] }); back = null; klage(e); }
 }
+/** Zwischenstopps geändert: Unterwegs geht es sofort auf der neuen Route weiter, vorher erscheint wieder die Auswahl. */
+async function replan(old, text) {
+  const id = ++job; toast('Route wird neu berechnet …', 2e4);
+  try {
+    const r = await routes(2); if (id !== job) return; if (!r.length) throw { status: 400 };
+    if (nav() && !options) { const offen = $('sheet').classList.contains('on'); begin(r[0], !!sim); toast(text); if (offen) plan(); } else { options = r; sel = 0; quiet(); drawRoute(); choose(); }
+  } catch (e) { if (id !== job) return; stops = old; pins(); klage(e); if (options) choose(); else if ($('sheet').classList.contains('on')) plan(); }
+}
+function addStop(p) {
+  setPin(false); unmark(); close(); if (!dest) return goTo(p); if (stops.length >= 8) return toast('Mehr als acht Zwischenstopps gehen nicht.');
+  const old = stops; stops = [...stops, p]; merken(p); replan(old, 'Zwischenstopp hinzugefügt. Dein Ziel bleibt am Ende.');
+}
+function setPin(on) { if (pin === on) return; pin = on; B.classList.toggle('setzen', on); if (on) { close(); quiet(); free = Infinity; moved = true; } else if (!options) follow0(); }
 function overview() {
-  const b = new maplibregl.LngLatBounds(); for (const r of options) for (const p of r.line.p) b.extend(p);
+  const b = new maplibregl.LngLatBounds(); for (const r of options) for (const p of r.line.p) b.extend(p); for (const p of stops) b.extend(p.c);
   const h = $('sheet').offsetHeight; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // sonst zählt der Rand der Fahransicht doppelt
-  map.fitBounds(b, { padding: { top: 30, left: 84, right: 84, bottom: Math.min(h + 24, innerHeight - 160) }, bearing: 0, pitch: 0, maxZoom: 16.5, duration: 600 });
+  map.fitBounds(b, { padding: { top: nav() && innerWidth < innerHeight ? $('turn').offsetTop + $('turn').offsetHeight + 64 : 64, left: 84, right: 84, bottom: Math.min(h + 24, innerHeight - 160) }, bearing: 0, pitch: 0, maxZoom: 16.5, duration: 600 });
 }
 function begin(r, simulate) {
-  options = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
+  options = null; back = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
   begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
     ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain').then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
@@ -272,10 +298,10 @@ function signalsNear(d) {
   ask(OVERPASS, 'data=' + encodeURIComponent(N.signalQuery(r.line, from)), 'application/x-www-form-urlencoded').then(x => { if (route === r) signals = [...signals, ...N.mergeSignals(x.elements, r.line, from)].slice(-200); }, () => {});
 }
 async function reroute() {
-  if (options || Date.now() - asked < 8000) return; asked = Date.now(); const r = route, id = job; toast('Neue Route wird berechnet …');
+  if (options || pin || Date.now() - asked < 8000) return; asked = Date.now(); const r = route, id = job; toast('Neue Route wird berechnet …');
   try { const [n] = await routes(0); if (n && route === r && id === job) begin(n, !!sim); } catch { /* nächster Versuch folgt von selbst */ }
 }
-function stop() { clearInterval(sim); sim = null; route = track = prog = options = null; dest = null; road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); bar(); follow0(); drawRoute(); drawSigns(); }
+function stop() { close(); clearInterval(sim); sim = null; route = track = prog = options = back = null; dest = null; stops = []; setPin(false); road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); bar(); follow0(); drawRoute(); drawSigns(); }
 function arrive() { const s = !!sim; stop(); say('Du hast dein Ziel erreicht.'); if (s) last = null; }
 
 /** Probefahrt: fährt die Route ab, ohne dass sich das Handy bewegt. */
@@ -287,7 +313,7 @@ function drive(r) {
 // ---------- Anzeige ----------
 const set = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
 const plate = s => { const m = number(s); return m ? `<i class="sch ${m[1] === 'A' ? 'a' : ''}">${m[2]}</i>` : esc(s); };
-const title = m => m.kind === 'ziel' ? esc(dest?.name ?? 'Ziel') : [m.exit && `Ausfahrt ${esc(m.exit)}`, m.kind === 'kreisel' && m.round ? `${m.round}. Ausfahrt` : '', m.street && plate(m.street)].filter(Boolean).join(' ') || esc(m.toward || m.text);
+const title = m => m.kind === 'ziel' ? esc(dest?.name ?? 'Ziel') : m.kind === 'halt' ? esc(m.name ?? 'Zwischenstopp') : [m.exit && `Ausfahrt ${esc(m.exit)}`, m.kind === 'kreisel' && m.round ? `${m.round}. Ausfahrt` : '', m.street && plate(m.street)].filter(Boolean).join(' ') || esc(m.toward || m.text);
 const clock = t => t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 let list = false, begun = 1;
 function hud() {
@@ -295,7 +321,7 @@ function hud() {
   $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
   if (route && prog && m) {
     const d = Math.max(0, m.along - (place.along ?? prog.along)), rest = Math.max(0, route.line.length - prog.along), sec = route.time * rest / route.line.length, i = route.man.indexOf(m);
-    set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + (innerHeight < 760 ? 4 : 5)).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));
+    set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.kind === 'halt' ? '<small>Zwischenstopp</small>' : m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + (innerHeight < 760 ? 4 : 5)).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));
 const [km, unit] = N.km(rest);
     set('eta', `<span><b>${clock(new Date(Date.now() + sec * 1000))}</b> Ankunft</span><span class="dauer"><b>${N.minutes(sec)}</b></span><span><b>${km}</b> ${unit}</span>`);
     $('weg').style.transform = `scaleX(${Math.min(1, Math.max(.02, 1 - rest / begun)).toFixed(3)})`;
@@ -308,26 +334,35 @@ const [km, unit] = N.km(rest);
   if (S.look === 'auto' && !S.sat && B.classList.contains('day') === night()) restyle();
 }
 let tt; function toast(s, ms = 5000) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(quiet, ms); } const quiet = () => $('toast').classList.remove('on');
-const sheet = h => { $('sheet').innerHTML = h; $('sheet').classList.add('on'); }, close = () => { $('sheet').classList.remove('on'); document.activeElement?.blur(); };
+const sheet = h => { const e = $('sheet'); e.innerHTML = '<i class="griff"></i>' + h; e.style.transform = ''; e.classList.add('on'); B.classList.add('offen'); }, close = () => { $('sheet').classList.remove('on'); $('sheet').style.transform = ''; B.classList.remove('offen'); document.activeElement?.blur(); };
+const kopf = (t, unter = '', zu = 'zu', von = '') => `<header>${von ? `<button class="rund" data-a="${von}" aria-label="Zurück">${icon('zurueck')}</button>` : ''}<div><h2>${t}</h2>${unter ? `<small>${unter}</small>` : ''}</div><button class="rund" data-a="${zu}" aria-label="Schließen">${icon('x')}</button></header>`;
 function bar() { $('bar').innerHTML = [['such', 'such', 'Suchen'], ['ende', 'ende', 'Route beenden', !nav()], ['ton', S.voice ? 'laut' : 'stumm', 'Sprachführung'], ['alt', 'alt', 'Andere Route', !nav()], ['zahn', 'zahn', 'Einstellungen']].map(([a, i, l, x]) => `<button data-a="${a}" aria-label="${l}" class="${i}" ${x ? 'disabled' : ''}>${icon(i)}</button>`).join(''); }
 
 let hits = [], saving = '', typing;
-const row = (p, i, extra = '') => `<button class="row" data-p="${i}"><span>${esc(p.name)}<small>${esc(p.detail)}</small></span><span>${extra || (me ? N.km(N.dist(me.c, p.c)).join(' ') : '')}</span></button>`;
+const row = (p, i, bild = 'pin') => `<button class="row" data-p="${i}"><i class="bild ${bild}">${icon(bild)}</i><span>${esc(p.name)}<small>${esc(p.detail)}</small></span><em>${me ? N.km(N.dist(me.c, p.c)).join(' ') : ''}</em></button>`;
+const fest = () => saving && saving !== 'stopp';
 function search(slot = '') {
-  saving = slot; sheet(`<header><h2>${slot ? esc(slot) + ' festlegen' : 'Ziel suchen'}</h2><button data-a="zu">Schließen</button></header><input id="q" type="search" enterkeyhint="search" placeholder="Stadt, Straße oder Ort" autocomplete="off" autocorrect="off" aria-label="Ziel"><div id="hits"></div>`);
+  saving = slot; sheet(kopf(slot === 'stopp' ? 'Zwischenstopp' : slot ? esc(slot) + ' festlegen' : 'Wohin geht es?', slot === 'stopp' ? 'Dein Ziel bleibt am Ende.' : '', 'zu', slot === 'stopp' ? 'plan' : slot ? 'neu' : dest ? 'plan' : '') + `<label class="feld">${icon('such')}<input id="q" type="search" enterkeyhint="search" placeholder="Stadt, Straße oder Ort" autocomplete="off" autocorrect="off" aria-label="Ziel"></label><div id="hits"></div>`);
   favourites(); $('q').focus();
 }
 function favourites() {
-  const fav = store.get('fav', {}), rec = saving ? [] : store.get('recent', []); hits = [];
-  const f = saving ? '' : ['Zuhause', 'Arbeit'].map(n => fav[n] ? row({ ...fav[n], name: n, detail: [fav[n].name, fav[n].detail].filter(Boolean).join(', ') }, hits.push(fav[n]) - 1) : `<button class="row" data-f="${n}"><span>${n}<small>Adresse festlegen</small></span></button>`).join('');
-  $('hits').innerHTML = f + rec.map(p => row(p, hits.push(p) - 1)).join('');
+  const fav = store.get('fav', {}), rec = fest() ? [] : store.get('recent', []); hits = [];
+  const f = fest() ? '' : ['Zuhause', 'Arbeit'].map(n => { const b = n === 'Arbeit' ? 'koffer' : 'haus'; return fav[n] ? row({ ...fav[n], name: n, detail: [fav[n].name, fav[n].detail].filter(Boolean).join(', ') }, hits.push({ ...fav[n] }) - 1, b) : saving ? '' : `<button class="row" data-f="${n}"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>Adresse festlegen</small></span><em>${icon('plus')}</em></button>`; }).join('');
+  $('hits').innerHTML = (f && `<div class="karte">${f}</div>`) + (rec.length ? `<h3>Letzte Ziele</h3><div class="karte">${rec.map(p => row(p, hits.push(p) - 1, 'uhr')).join('')}</div>` : '');
+}
+// Deine Route: Zwischenstopps in der Mitte, das Endziel immer ganz unten.
+let mehr = false;
+function plan() {
+  saving = ''; const punkt = (b, name, unter, knopf = '', n = '') => `<div class="halt ${b}"><i class="bild ${b}">${n || icon(b)}</i><span>${esc(name)}<small>${esc(unter)}</small></span>${knopf}</div>`;
+  sheet(kopf('Deine Route', stops.length ? stops.length + (stops.length > 1 ? ' Zwischenstopps' : ' Zwischenstopp') : 'Ohne Zwischenstopp', 'planzu') + `<div class="karte reise">${punkt('start', 'Dein Standort', 'Start')}${stops.map((p, i) => punkt('stopp', p.name, p.detail || 'Zwischenstopp', (i ? `<button class="rund" data-h="${i}" aria-label="Nach oben">${icon('hoch')}</button>` : '') + `<button class="rund" data-w="${i}" aria-label="Zwischenstopp entfernen">${icon('x')}</button>`, i + 1)).join('')}
+<button class="halt dazu" data-a="mehr" aria-expanded="${mehr}"><i class="bild">${icon('plus')}</i><span>Zwischenstopp hinzufügen</span></button>${mehr ? `<div class="wahl"><button data-a="adresse">${icon('such')}Adresse eingeben</button><button data-a="setzen">${icon('pin')}Position festlegen</button></div>` : ''}${punkt('flagge', dest.name, 'Endziel' + (dest.detail ? ' · ' + dest.detail : ''))}</div><button class="breit" data-a="neu">${icon('such')}Neues Ziel suchen</button>`);
 }
 async function find(q) {
   if (q.trim().length < 3) return favourites();
   try {
     // Zwei Nachkommastellen reichen, um Treffer in der Nähe zu bevorzugen.
     const r = N.parsePlaces(await ask(SEARCH + '?' + new URLSearchParams({ q, limit: 12, lang: 'de', ...me && { lat: me.c[1].toFixed(2), lon: me.c[0].toFixed(2) } }))); if ($('q')?.value !== q) return;
-    hits = r; $('hits').innerHTML = r.map((p, i) => row(p, i)).join('') || '<p class="note">Dazu wurde nichts gefunden.</p>';
+    hits = r; $('hits').innerHTML = r.length ? `<div class="karte">${r.map((p, i) => row(p, i)).join('')}</div>` : '<p class="note">Dazu wurde nichts gefunden.</p>';
   } catch { if ($('hits')) $('hits').innerHTML = '<p class="note">Die Suche antwortet gerade nicht. Prüfe deine Internetverbindung.</p>'; }
 }
 // Angetippter Ort oder gehaltene Stelle: erst fragen, dann Routen suchen. Die Adresse kommt nach, sobald der Suchdienst antwortet.
@@ -335,7 +370,10 @@ let offered = null, offers = 0;
 const unmark = () => { if (!offered) return; offered = null; offers++; farFrom = -1; $('frage').className = ''; drawRoute(); }, dismiss = () => { close(); unmark(); };
 async function offer(p, art = '') {
   const id = ++offers; offered = p; farFrom = -1; drawRoute(); quiet(); close();
-  const show = () => { const far = me && N.km(N.dist(me.c, p.c)).join(' '), where = p.name ? p.detail : p.address ?? ''; $('frage').innerHTML = `<button class="x" data-a="zu" aria-label="Schließen">×</button><b>${esc(p.name || 'Hierhin navigieren?')}</b><small>${[art, far].filter(Boolean).map(esc).join(' · ')}</small>${where ? `<small>${esc(where)}</small>` : ''}<button class="hin" data-a="hin">${icon('mitte')}${p.name ? 'Dorthin' : 'Ja, los'}</button>`; $('frage').className = 'on'; bubble(); };
+  const show = () => {
+    const far = me && N.km(N.dist(me.c, p.c)).join(' '), teile = p.address?.split(', ') ?? [], name = p.name || teile[0] || 'Position auf der Karte', where = p.name ? p.detail : teile.slice(1).join(', '), stopp = pin || dest && nav();
+    $('frage').innerHTML = `<button class="x" data-a="weg" aria-label="Schließen">${icon('x')}</button><b>${esc(name)}</b><small>${[art, far].filter(Boolean).map(esc).join(' · ')}</small>${where ? `<small>${esc(where)}</small>` : ''}${pin ? `<button class="hin" data-a="stopp">${icon('haken')}Bestätigen</button>` : `<button class="hin" data-a="hin">${icon('mitte')}Dorthin</button>${stopp ? `<button class="hin zwei" data-a="stopp">${icon('plus')}Zwischenstopp</button>` : ''}`}`; $('frage').className = 'on'; bubble();
+  };
   show();
   try {
     const [q] = N.parsePlaces(await ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: p.c[1].toFixed(5), lon: p.c[0].toFixed(5), lang: 'de' })));
@@ -352,25 +390,31 @@ function bubble() {
   e.classList.toggle('los', Math.abs((below ? y - 26 : y + h + 26) - q.y) > 3 || q.x < 6 || q.x > innerWidth - 6);
 }
 function choose() {
-  sheet(`<header><h2>${esc(dest.name)}</h2><button data-a="abbruch">Abbrechen</button></header>` + options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time)}</b><small>${r.via ? 'über ' + esc(r.via) : ''}${r.toll ? ' · Maut' : ''}</small></span><span>${N.km(r.line.length).join(' ')}</span></button>`).join('') + '<div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>'); overview();
+  sheet(kopf(esc(dest.name), stops.length ? 'über ' + stops.map(p => esc(p.name)).join(', ') : esc(dest.detail ?? ''), 'abbruch') + `<div class="karte wege">${options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time)}</b><small>${[r.via && 'über ' + esc(r.via), r.toll && 'Maut'].filter(Boolean).join(' · ')}</small></span>${options.length > 1 && r.time === Math.min(...options.map(o => o.time)) ? '<u>Schnellste</u>' : ''}<em>${N.km(r.line.length).join(' ')}</em></button>`).join('')}</div><button class="breit" data-a="plan">${icon('plus')}${stops.length ? 'Zwischenstopps bearbeiten' : 'Zwischenstopp hinzufügen'}</button><div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">${icon('mitte')}Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>`); overview();
 }
-const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`, line = (t, h) => `<div class="set"><span>${t}</span>${h}</div>`, tog = (k, t) => line(t, `<button class="tog" role="switch" data-t="${k}" aria-checked="${!!S[k]}" aria-label="${t}"><i></i></button>`);
+const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`, line = (t, h, b) => `<div class="set"><i class="bild ${b}">${icon(b)}</i><span>${t}</span>${h}</div>`, tog = (k, t, b) => line(t, `<button class="tog" role="switch" data-t="${k}" aria-checked="${!!S[k]}" aria-label="${t}"><i></i></button>`, b);
 function settings() {
   const y = $('sheet').scrollTop;
-  sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']])) + line('Farbe von Pfeil und Route', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('leben', 'Lebendige Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
+  const gruppe = (t, ...z) => `<h3>${t}</h3><div class="karte">${z.join('')}</div>`;
+  sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
+    + gruppe('Fahrzeug', line('Symbol', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']]), 'mitte'), line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
+    + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
     + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, dein Ziel und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
+const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
 const act = {
-  such: () => { unmark(); search(); }, zu: dismiss, hin() { const p = offered; unmark(); if (p) goTo(p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c }); }, zahn: () => { unmark(); settings(); }, mitte: follow, liste() { list = !list; hud(); },
+  such: () => { unmark(); setPin(false); if (dest) { mehr = false; plan(); } else search(); }, zu() { if (options) choose(); else dismiss(); }, weg: unmark, neu: () => search(), plan() { if (options) mehr = !stops.length; plan(); }, planzu() { if (options) choose(); else close(); },
+  mehr() { mehr = !mehr; plan(); }, adresse: () => search('stopp'), setzen: () => setPin(true), setzenweg() { unmark(); setPin(false); plan(); }, stopp() { const p = offered; if (p) addStop(ort(p)); }, hin() { const p = offered; unmark(); if (p) goTo(ort(p)); }, zahn: () => { unmark(); setPin(false); settings(); }, mitte: follow, liste() { list = !list; hud(); },
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
-  alt: () => dest && goTo(dest), d3() { S.d3 = +!S.d3; save(); follow0(); drawSigns(); },
-  abbruch() { options = null; job++; if (!nav()) dest = null; close(); farFrom = -1; follow0(); drawRoute(); },
+  alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); drawSigns(); },
+  abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
   los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Das Auto fährt die Route von selbst ab.'); } };
 B.addEventListener('click', e => {
   const b = e.target.closest('button'), q = b?.dataset; if (!b) return;
   if (q.a) act[q.a]();
-  else if (q.p) { const p = hits[q.p]; if (saving) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); search(); } else goTo(p); }
+  else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); search(); } else if (saving) addStop(p); else goTo(p); }
+  else if (q.w || q.h) { const old = stops, i = +(q.w ?? q.h); stops = [...stops]; if (q.w) stops.splice(i, 1); else stops.splice(i - 1, 0, ...stops.splice(i, 1)); plan(); replan(old, q.w ? 'Zwischenstopp entfernt.' : 'Reihenfolge geändert.'); }
   else if (q.f) search(q.f); else if (q.r) { sel = +q.r; drawRoute(); choose(); }
   else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot') restyle(); else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
@@ -379,6 +423,11 @@ B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typin
 B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+// Blätter lassen sich am oberen Rand nach unten wegziehen.
+{ const e = $('sheet'); let y = null, d = 0;
+  e.addEventListener('touchstart', t => { y = t.touches.length === 1 && t.target.closest('.griff,header') ? t.touches[0].clientY : null; d = 0; }, { passive: true });
+  e.addEventListener('touchmove', t => { if (y == null) return; d = Math.max(0, t.touches[0].clientY - y); e.style.transition = 'none'; e.style.transform = `translateY(${d}px)`; }, { passive: true });
+  for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, () => { if (y == null) return; y = null; e.style.transition = ''; e.style.transform = ''; if (d > 90) e.querySelector('header .rund:last-child')?.click(); }); }
 $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); };
