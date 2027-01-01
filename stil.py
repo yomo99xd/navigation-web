@@ -90,7 +90,7 @@ def web(layers, night):
                 lagen = [("haus-3d" if name == "building" else name, name, seite, 1, None)] + ([(rund[0], rund[0], ton(flach), 1, .4), (rund[1], rund[1], ton(flach), .4, 0)] if len(rund) == 2 else [(rund[0], rund[0], ton(flach), 1, 0)]) + [(spitze, spitze, first, None, None)]
                 for n, lay, farbe, t0, t1 in lagen:
                     d = json.loads(json.dumps(base)); d.update({"id": n, "source-layer": lay, "minzoom": z0, "maxzoom": z1}); q = d["paint"]; at = lambda f: ["-", h, ["*", f, cut]]
-                    if t0 is None: q["fill-extrusion-base"] = grow(at(1), st); q["fill-extrusion-height"] = grow(at(1), ["+", st, 1])
+                    if t0 is None: q["fill-extrusion-base"] = grow(at(1), st); q["fill-extrusion-height"] = grow(at(1), ["+", st, ["get", "sh"]])
                     else: q["fill-extrusion-base"] = grow(low if t1 is None else at(t0)); q["fill-extrusion-height"] = grow(at(t0) if t1 is None else at(t1))
                     q["fill-extrusion-color"] = farbe; q["fill-extrusion-opacity"] = 1; q["fill-extrusion-vertical-gradient"] = t1 is None and t0 is not None
                     res.append(d)

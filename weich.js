@@ -134,25 +134,25 @@
       const haus = e => [e.ton, e.dh], eigen = [TON, DH];
       /** Dach aus schmalen Stufen, links und rechts vom First verschieden hell. Große Bauten tragen Aufbauten oder Oberlichter. */
       const dach = (title, n, size) => {
-        const g = new Map(), add = (e, st, hell, ring) => { const k = e.nr + '|' + e.ton + '|' + e.dh + '|' + st + '|' + hell; let x = g.get(k); if (!x) g.set(k, x = { tags: e.tags, set: [e.ton, e.dh, st, hell], rings: [] }); x.rings.push(e.s * area(ring) < 0 ? ring.reverse() : ring); };
+        const g = new Map(), add = (e, st, hell, ring, sh = 1) => { const k = e.nr + '|' + e.ton + '|' + e.dh + '|' + st + '|' + hell + sh; let x = g.get(k); if (!x) g.set(k, x = { tags: e.tags, set: [e.ton, e.dh, st, hell, sh], rings: [] }); x.rings.push(e.s * area(ring) < 0 ? ring.reverse() : ring); };
         for (const e of houses) {
           if (!e.dach || e.a < (n < 3 ? 60 : 0)) continue; const d = size(e) * unit, f = e.f, L = f.L + d, B = f.B + d, licht = f.ux * .55 - f.uy * .83 > 0 ? 1 : 0;
-          if (e.dach === 'giebel' || e.dach === 'walm') for (let k = 0; k < n; k++) { const b = B * (1 - (k + .35) / (n + .1)), l = L - (e.dach === 'walm' ? .85 : .16) * (B - b) - .25 * unit, t = Math.round(k * 4 / n); add(e, t, licht ? 1 : 0, platte(f, -l, l, -b, 0)); add(e, t, licht ? 0 : 1, platte(f, -l, l, 0, b)); }
-          else if (e.dach === 'aufbau') add(e, 1, 1, platte(f, -L * (.15 + .1 * e.dh), L * .5, -B * .45, B * .4));
+          if (e.dach === 'giebel' || e.dach === 'walm') for (let k = 0; k < n; k++) { const b = B * (1 - (k + .35) / (n + .1)), l = L - (e.dach === 'walm' ? .85 : .16) * (B - b) - .25 * unit, t = k; add(e, t, licht ? 1 : 0, platte(f, -l, l, -b, 0), 0); add(e, t, licht ? 0 : 1, platte(f, -l, l, 0, b), 0); }
+          else if (e.dach === 'aufbau') add(e, 0, 1, platte(f, -L * (.15 + .1 * e.dh), L * .5, -B * .45, B * .4));
           else { const z = Math.max(2, Math.min(5, Math.round(L / unit / 14))); for (let k = 0; k < z; k++) { const p = L * ((k + .5) / z * 1.7 - .85); add(e, 0, 1, platte(f, p - 1.6 * unit, p + 1.6 * unit, -B * .72, B * .72)); } }
         }
-        schreibe(title, g, [TON, DH, ['st', [0, 1, 2, 3, 4]], ['hell', [0, 1]]]);
+        schreibe(title, g, [TON, DH, ['st', Array.from({ length: n }, (_, k) => k * 4 / n)], ['hell', [0, 1]], ['sh', [4 / n, 1.3]]]);
       };
       const spitz = e => e.dach === 'giebel' || e.dach === 'walm', big = (e, h) => e.holes.filter(r => Math.abs(area(r)) > h * m2);
       for (const e of houses) { const s = Math.min(1, e.r / 6); e.round = [e.ring, ...e.holes].map(r => soft(r, true, 5 * s * unit, v => fest(v) ? 0 : (spitz(e) ? .7 : 1.5) * unit, .25, .45)); e.rough = soft(e.ring, true, 4 * unit, () => 1.5 * unit, .5, 1); }
       schreibe('building', sammle(() => true, e => e.round, haus), eigen);
       // Zwei schmalere Lagen oben lassen flache Dachkanten rund wirken.
       for (const [n, d] of [['dach1', .45], ['dach2', 1.2]]) schreibe(n, sammle(e => !spitz(e) && e.a > 30, e => [e.round[0], ...e.round.slice(1).filter(r => Math.abs(area(r)) > 30 * m2)].map(r => inset(r, d * unit)), haus), eigen);
-      dach('first', 4, () => .35);
+      dach('first', 8, () => .35);
       // Beim Herauszoomen wachsen die Häuser in drei Stufen, kleine am stärksten, aber nie in die Straße oder in den Nachbarn hinein.
       const klein = e => Math.max(0, Math.min(1, (Math.log(1600) - Math.log(Math.max(e.a, 1))) / (Math.log(1600) - Math.log(200))));
       const wuchs = (k, g, eng) => e => Math.max(.5, Math.min(g + (k - g) * klein(e), e.platz * eng + .4));
-      for (const [n, k, g, eng, min, rund, steps] of [['gross0', 4.2, .7, .9, 18, .9, 4], ['gross1', 8, 1.8, 1.05, 28, 1.3, 3], ['gross2', 11, 3.8, 1.3, 45, 2.4, 2]]) {
+      for (const [n, k, g, eng, min, rund, steps] of [['gross0', 4.2, .7, .9, 18, .9, 6], ['gross1', 8, 1.8, 1.05, 28, 1.3, 4], ['gross2', 11, 3.8, 1.3, 45, 2.4, 2]]) {
         const size = wuchs(k, g, eng), ring = e => [inset(e.rough, -size(e) * unit * e.s), ...big(e, 260).map(r => inset(r, -size(e) * unit * e.s))]; for (const e of houses) e.block = e.a > min ? ring(e) : null;
         schreibe(n, sammle(e => e.block, e => e.block, haus), eigen); schreibe(n + 'd', sammle(e => e.block && !spitz(e), e => e.block.map(r => inset(r, rund * unit * e.s)), haus), eigen); dach(n + 'f', steps, size);
         if (n === 'gross1') schreibe('schattenb', sammle(e => e.block, e => [inset(e.block[0], -2 * unit * e.s)], () => []));
