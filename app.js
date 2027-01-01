@@ -3,6 +3,7 @@ import * as N from './nav.js';
 import { icon, turn, ORT } from './icons.js';
 import * as SP from './spotify.js';
 import { ebenen, zeichen, meter } from './stadt.js';
+import { befehl, ORTSNAME } from './sprache.js';
 
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
@@ -379,7 +380,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || !wi
 // ---------- Sprache ----------
 let german = null; const speech = window.speechSynthesis;
 const pick = () => { const v = speech?.getVoices().filter(v => v.lang.replace('_', '-').startsWith('de')) ?? []; german = v.find(x => /siri|premium|enhanced|erweitert/i.test(x.name + x.voiceURI)) ?? v.find(x => /anna/i.test(x.name)) ?? v[0] ?? null; }; pick(); speech?.addEventListener?.('voiceschanged', pick);
-function say(t) { toast('🔊 ' + t); if (!S.voice || !speech) return; if (speech.speaking) speech.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\b([ABLK]) (\d)/g, '$1$2')); u.lang = 'de-DE'; if (german) u.voice = german; speech.speak(u); }
+function say(t) { toast('🔊 ' + t); if (!S.voice || !speech || ohr) return; if (speech.speaking) speech.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\b([ABLK]) (\d)/g, '$1$2')); u.lang = 'de-DE'; if (german) u.voice = german; speech.speak(u); }
 
 // ---------- Dienste ----------
 async function ask(url, body, type) {
@@ -405,9 +406,9 @@ async function replan(old, text) {
     if (nav() && !options) { const offen = $('sheet').classList.contains('on'); begin(r[0], !!sim); toast(text); if (offen) plan(); } else { options = r; sel = 0; quiet(); drawRoute(); choose(); }
   } catch (e) { if (id !== job) return; stops = old; pins(); klage(e); if (options) choose(); else if ($('sheet').classList.contains('on')) plan(); }
 }
-function addStop(p) {
+function addStop(p, vorn = false) { // vorn = noch vor den anderen Zwischenstopps
   setPin(false); unmark(); close(); if (!dest) return goTo(p); if (stops.length >= 8) return toast('Mehr als acht Zwischenstopps gehen nicht.');
-  const old = stops; stops = [...stops, p]; merken(p); replan(old, 'Zwischenstopp hinzugefügt. Dein Ziel bleibt am Ende.');
+  const old = stops; stops = vorn ? [p, ...stops] : [...stops, p]; merken(p); replan(old, 'Zwischenstopp hinzugefügt. Dein Ziel bleibt am Ende.');
 }
 function setPin(on) { if (pin === on) return; pin = on; B.classList.toggle('setzen', on); if (on) { close(); quiet(); free = Infinity; moved = true; } else if (!options) follow0(); }
 function overview() {
@@ -523,6 +524,60 @@ function bubble() {
 function choose() {
   sheet(kopf(esc(dest.name), stops.length ? 'über ' + stops.map(p => esc(p.name)).join(', ') : esc(dest.detail ?? ''), 'abbruch') + `<div class="karte wege">${options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time)}</b><small>${[r.via && 'über ' + esc(r.via), r.toll && 'Maut'].filter(Boolean).join(' · ')}</small></span>${options.length > 1 && r.time === Math.min(...options.map(o => o.time)) ? '<u>Schnellste</u>' : ''}<em>${N.km(r.line.length).join(' ')}</em></button>`).join('')}</div><button class="breit" data-a="plan">${icon('plus')}${stops.length ? 'Zwischenstopps bearbeiten' : 'Zwischenstopp hinzufügen'}</button><div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">${icon('mitte')}Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>`); overview();
 }
+// ---------- Route per Sprache ----------
+const Hoeren = window.SpeechRecognition ?? window.webkitSpeechRecognition, mikro = $('mikro'), BEISPIELE = ['Navigiere nach Köln', 'Bring mich nach Hause', 'Nächste Tankstelle', 'Ladesäule am Ziel'];
+let ohr = null, gehoert = '', stille = 0;
+const ohrZu = () => { clearTimeout(stille); const o = ohr; ohr = null; try { o?.abort(); } catch { /* schon beendet */ } $('hoeren').className = ''; mikro.classList.remove('an'); };
+const ohrZeigen = (kopf, text, feld = false) => { $('hoeren').innerHTML = `<button class="x" data-a="ohrzu" aria-label="Schließen">${icon('x')}</button><i class="wellen"><i></i><i></i><i></i><i></i><i></i></i><b>${esc(kopf)}</b>${feld ? '<input id="diktat" type="text" enterkeyhint="go" placeholder="Ziel sprechen oder tippen" autocomplete="off" autocorrect="off" aria-label="Ziel">' : ''}<small>${esc(text)}</small>`; $('hoeren').className = 'on' + (feld ? ' feld' : ''); };
+/** Ohne Spracherkennung, etwa vom Home-Bildschirm gestartet, hilft das Mikrofon der Tastatur. */
+function diktat(grund) { ohrZu(); ohrZeigen('Wohin möchtest du?', grund, true); $('diktat').focus(); }
+function zuhoeren() {
+  if (ohr) return fertigGehoert(); if ($('hoeren').className) return ohrZu(); speech?.cancel(); unmark(); setPin(false); quiet(); gehoert = '';
+  if (!Hoeren || navigator.standalone) return diktat('Tippe auf das Mikrofon deiner Tastatur und sprich dein Ziel. In Safari geöffnet hört die App direkt zu.');
+  const o = ohr = new Hoeren(); o.lang = 'de-DE'; o.interimResults = true; o.continuous = false; o.maxAlternatives = 1;
+  ohrZeigen('Wohin möchtest du?', 'Zum Beispiel: „' + BEISPIELE[Math.floor(Math.random() * BEISPIELE.length)] + '“'); mikro.classList.add('an');
+  const warten = ms => { clearTimeout(stille); stille = setTimeout(() => { if (ohr === o) fertigGehoert(); }, ms); }; warten(9000);
+  o.onresult = e => { if (ohr !== o) return; gehoert = [...e.results].map(r => r[0].transcript).join(' ').trim(); if (!gehoert) return; $('hoeren').querySelector('b').textContent = gehoert; $('hoeren').classList.add('text'); warten([...e.results].every(r => r.isFinal) ? 500 : 1700); };
+  o.onerror = e => { if (ohr !== o || e.error === 'aborted') return; if (/not-allowed|service/.test(e.error)) diktat('Safari darf nicht zuhören. Erlaube das Mikrofon und schalte in den iPhone-Einstellungen Siri oder die Diktierfunktion ein. Bis dahin geht das Mikrofon der Tastatur.'); else if (e.error === 'network') diktat('Die Spracherkennung ist gerade nicht erreichbar.'); else fertigGehoert(); };
+  o.onend = () => { if (ohr === o) fertigGehoert(); };
+  try { o.start(); } catch { diktat('Die Spracherkennung startet gerade nicht.'); }
+}
+function fertigGehoert() { const t = gehoert; ohrZu(); if (t) ausfuehren(t); else toast('Ich habe nichts gehört. Tippe noch einmal auf das Mikrofon.'); }
+const OSM = { tank: '[amenity=fuel]', markt: '[shop=supermarket]', parken: '[amenity=parking][access!~"^(private|no|customers|permit)$"][parking!=street_side]' }, KURZ = { tank: 'Tankstelle', markt: 'Supermarkt', parken: 'Parkplatz', laden: 'Ladestation' };
+/** Passende Orte rund um eine Stelle. Ladesäulen kommen aus dem eigenen Register und passen zum gewählten Stecker. */
+async function orteBei(typ, c) {
+  if (typ === 'laden') {
+    const keys = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) keys.push((Math.floor(c[0] / .3) + i) + '-' + (Math.floor(c[1] / .2) + j));
+    const all = await Promise.all(keys.map(k => fetch('laden/' + k + '.json').then(r => r.ok ? r.json() : null, () => null)));
+    return all.flatMap(f => f ? f.s.filter(s => passt(s).length).map(s => ({ name: f.b[s[2]], detail: 'Ladestation, ' + kiloWatt(Math.max(...passt(s).map(i => s[4 + 2 * i]))), c: [s[0], s[1]] })) : []);
+  }
+  for (const r of [6000, 25000]) try {
+    const x = await ask(OVERPASS, 'data=' + encodeURIComponent(`[out:json][timeout:15];nwr(around:${r},${c[1].toFixed(3)},${c[0].toFixed(3)})${OSM[typ]};out tags center 300;`), 'application/x-www-form-urlencoded');
+    const l = x.elements.map(e => ({ name: e.tags?.name ?? e.tags?.brand ?? KURZ[typ], detail: [KURZ[typ], [e.tags?.['addr:street'], e.tags?.['addr:housenumber']].filter(Boolean).join(' ')].filter(Boolean).join(', '), c: [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat] })).filter(p => p.c[0] != null); if (l.length) return l;
+  } catch { break; }
+  return suchen(KURZ[typ], c);
+}
+const suchen = async (q, c) => N.parsePlaces(await ask(SEARCH + '?' + new URLSearchParams({ q, limit: 12, lang: 'de', ...c && { lat: c[1].toFixed(2), lon: c[0].toFixed(2) } })));
+/** Der günstigste Ort: auf der Route voraus und nah an der Strecke, sonst der nächste. Hinter dem Auto zählt weniger. */
+function bester(l, c, amZiel) {
+  const wert = p => { const d = N.dist(c, p.c); if (amZiel) return d; if (nav() && prog) { const q = route.line.project(p.c, prog.along, prog.along + 40000); return q && q.lateral < 1500 && q.along > prog.along + 250 ? q.along - prog.along + 4 * q.lateral : 20000 + d * 3; } return me.v > 6 && me.course != null && Math.abs(N.delta(me.course, N.bearing(c, p.c))) > 100 ? d * 2 : d; };
+  return l.map(p => [wert(p), p]).sort((a, b) => a[0] - b[0])[0]?.[1];
+}
+async function ausfuehren(text) {
+  const b = befehl(text); if (!b) return toast('Das habe ich nicht verstanden. Sag zum Beispiel: Navigiere nach Köln.'); if (b.art === 'nichts') return;
+  if (b.art === 'los') return options ? act.los() : toast('Sag zuerst, wohin es gehen soll.'); if (b.art === 'ende') return options ? act.abbruch() : nav() ? act.ende() : toast('Es läuft gerade keine Route.'); if (b.art === 'andere') return dest ? act.alt() : toast('Es läuft gerade keine Route.');
+  if (menueAn) menue(false); if (!me) return toast('Dein Standort wird noch gesucht. Versuch es gleich noch einmal.'); if (options && nav()) act.abbruch();
+  const hin = (p, vorn) => { if (nav() && (b.stopp || vorn)) addStop(p, true); else goTo(p); };
+  if (b.art === 'daheim') { const p = store.get('fav', {})[b.name]; if (p) return hin({ ...p }); toast(`Lege zuerst die Adresse für ${b.name} fest.`); return search(b.name); }
+  const id = ++job, was = b.art === 'nah' ? ORTSNAME[b.typ] : b.ziel; toast(`„${was}“ wird gesucht …`, 2e4);
+  try {
+    const amZiel = b.amZiel && dest, c = amZiel ? dest.c : place.c ?? me.c, l = b.art === 'nah' ? await orteBei(b.typ, c) : await suchen(b.ziel, c); if (id !== job) return;
+    const p = b.art === 'nah' || b.nah ? bester(l, c, amZiel) : l[0];
+    if (!p) { quiet(); search(); $('q').value = was; $('hits').innerHTML = '<p class="note">Dazu wurde nichts gefunden. Du kannst das Ziel hier anpassen.</p>'; return; }
+    // Unterwegs wird eine Tankstelle oder Ladesäule zum Zwischenstopp, das eigentliche Ziel bleibt. Am Ziel selbst ist sie das neue Ende.
+    hin(p, b.art === 'nah' && !amZiel);
+  } catch { if (id === job) toast('Die Suche antwortet gerade nicht. Versuch es gleich noch einmal.'); }
+}
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`, line = (t, h, b) => `<div class="set"><i class="bild ${b}">${icon(b)}</i><span>${t}</span>${h}</div>`, tog = (k, t, b) => line(t, `<button class="tog" role="switch" data-t="${k}" aria-checked="${!!S[k]}" aria-label="${t}"><i></i></button>`, b);
 function settings() {
   const y = $('sheet').scrollTop;
@@ -533,11 +588,12 @@ function settings() {
     + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
 const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
 const act = {
+  mikro: zuhoeren, ohrzu: ohrZu,
   lzurueck: lied('zurueck'), lpause: lied('pause'), lweiter: lied('weiter'), spotify() { if (SP.verbunden()) { SP.trennen(); settings(); } else if (nav()) toast('Verbinde Spotify am besten vor der Fahrt. Beende dafür zuerst die Route.'); else SP.anmelden(); },
   menue: () => menue(true), navi: () => menue(false), menuesuche() { menue(false); act.such(); },
   heimweg() { const p = store.get('fav', {}).Zuhause; if (p && !me) return toast('Dein Standort wird noch gesucht. Versuch es gleich noch einmal.'); menue(false); if (p) goTo({ ...p }); else { ausgang = 'menue'; search('Zuhause'); } },
@@ -568,7 +624,7 @@ B.addEventListener('click', e => {
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
 B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => find(e.target.value), 350); } });
-B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
+B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'diktat') { const t = e.target.value; ohrZu(); if (t.trim()) ausfuehren(t); } if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 // Blätter lassen sich am oberen Rand nach unten wegziehen.
@@ -579,7 +635,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('flach', !S.d3); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); }; window.addEventListener('getippt', awake);
-$('heim').innerHTML = icon('raster'); menue(true);
+$('heim').innerHTML = icon('raster'); mikro.innerHTML = icon('mikro'); menue(true);
 SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 'Die Anmeldung bei Spotify hat nicht geklappt. Versuch es noch einmal.', 7e3); });
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
 requestAnimationFrame(frame);

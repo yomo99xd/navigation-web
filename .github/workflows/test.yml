@@ -7,11 +7,11 @@ concurrency: { group: test, cancel-in-progress: true }
 jobs:
   fahrt:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom] } }
+    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom, stimme] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: node test/nav.test.mjs
+      - run: node test/nav.test.mjs && node test/sprache.test.mjs
       - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
       - run: node test/${{ matrix.test }}.mjs
       - name: Bilder ablegen
