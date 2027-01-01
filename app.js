@@ -48,7 +48,7 @@ function style() {
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') }, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') && !store.get('grob') }, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -224,8 +224,11 @@ function sparks(now) {
 }
 /** Höhe des Fahrers auf dem Bildschirm. Tempo und Tempolimit stehen am rechten Rand auf gleicher Höhe. */
 const fahrerY = () => Math.min(innerHeight * (S.d3 ? .71 : .67), innerHeight - under - 92);
+// Ruckelt ein Gerät mit geglätteten Kanten, startet die Karte beim nächsten Mal ohne sie.
+const takt = [];
+function messen(dt) { if (dt > .2 || takt.length >= 400) return; takt.push(dt); if (takt.length === 400 && takt.sort((a, b) => a - b)[200] > 1 / 24) store.set('grob', 1); }
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); before = now; if (!me || document.hidden) return;
+  requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); if (map.isMoving() || route) messen(dt); before = now; if (!me || document.hidden) return;
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
   if (route && prog?.near) {
     const want = Math.min(route.line.length, prog.along + ahead), jump = place.along == null || Math.abs(want - place.along) > 200;
