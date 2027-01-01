@@ -1,5 +1,5 @@
 // Spotify: zeigt den laufenden Titel und steuert ihn. Anmeldung mit PKCE, also ohne Geheimnis. Die Schlüssel bleiben auf diesem Gerät.
-const KENNUNG = ''; // Client-ID der eigenen Spotify-App, sie ist öffentlich und kein Passwort
+const KENNUNG = '4f29da0d44fc4eb6a05889b7fc5c313a'; // Client-ID der eigenen Spotify-App, sie ist öffentlich und kein Passwort
 const KONTO = 'https://accounts.spotify.com', API = 'https://api.spotify.com/v1/me/player', RECHTE = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
 const lies = k => { try { return JSON.parse(localStorage.getItem('nav-spotify-' + k)); } catch { return null; } }, merke = (k, v) => { try { if (v == null) localStorage.removeItem('nav-spotify-' + k); else localStorage.setItem('nav-spotify-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } };
 const kennung = () => KENNUNG || lies('kennung') || '', zurueck = () => location.origin + location.pathname.replace(/index\.html$/, '');
