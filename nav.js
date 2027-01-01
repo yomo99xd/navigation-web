@@ -108,7 +108,7 @@ function parseTrip(trip) {
     // Die Ausfahrt gehört zum Kreisverkehr und ist keine eigene Anweisung.
     if (s.type === 27 && last?.kind === 'kreisel') { last.street ||= names[0] ?? ''; continue; }
     const g = s.sign ?? {}, toward = (g.exit_toward_elements ?? []).slice(0, 2).map(e => e.text).join(', ');
-    man.push({ along: along[first[k] + s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
+    man.push({ along: along[first[k] + s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', ab: s.type === 20 || s.type === 21, round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
   } });
   if (man.at(-1)?.kind !== 'ziel') man.push({ along: line.length, text: 'Du hast dein Ziel erreicht.', kind: 'ziel', street: '', exit: '', toward: '', spoken: '' });
   return { line, soft: new Soft(line), man, halts, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
@@ -122,20 +122,29 @@ export function parseRoad(r, length) {
 }
 export const sectionAt = (s, d) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m].to <= d) lo = m + 1; else hi = m; } return s[lo]?.from <= d ? s[lo] : null; };
 
-/** Verfolgt die Position auf der Route. Drei Messungen daneben gelten als abgewichen. */
+/** Andere Abfahrten vor einer Autobahnabfahrt, als Strecke ab dem Anfang des Stücks. Gezählt wird alles, wo man abfahren könnte, auch Rastplätze. null = unbekannt. */
+export function andereAbfahrten(r, length, ziel) {
+  const p = decode(r.shape ?? ''), c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + dist(p[i - 1], p[i]));
+  if (!r.edges?.length || Math.abs(c.at(-1) - length) > 40) return null;
+  return r.edges.filter(e => (e.end_node?.intersecting_edges ?? []).some(x => x.driveability !== 'backward' && (x.use === 'ramp' || e.end_node.type === 'motor_way_junction'))).map(e => c[e.end_shape_index]).filter(d => d < ziel - 30);
+}
+
+/** Verfolgt die Position auf der Route. Drei Messungen daneben oder in falscher Richtung gelten als abgewichen. `treu` heißt, dass der Pfeil auf der Route liegen darf. */
 export class Tracker {
   constructor(route) { this.r = route; this.last = null; this.strikes = 0; this.from = 0; this.to = route.halts?.[0] ?? Infinity; }
   /** Nach einem Zwischenstopp zählt nur noch die nächste Etappe. Vorher kann die Position nicht an ihm vorbei springen. */
   next(from, to = Infinity) { this.from = Math.max(0, from - 60); this.to = to; }
   update(pos, accuracy, course) {
-    const L = this.r.line, limit = 40 + clamp(accuracy || 0, 0, 60);
+    const L = this.r.line, limit = 25 + .8 * clamp(accuracy || 0, 0, 60);
     let p = this.last == null ? null : L.project(pos, Math.max(0, this.last - 60), this.last + 400, course, this.last);
     if (!p || p.lateral > limit) p = L.project(pos, this.from, this.to, course) ?? p;
     if (!p) return null;
-    const wrong = course != null && Math.abs(delta(course, p.bearing)) > 120;
-    this.strikes = p.lateral > limit || wrong && p.lateral > 15 ? this.strikes + 1 : 0;
+    // Fährt das Auto in eine andere Richtung als die Route rund um diese Stelle, ist es nicht mehr auf ihr, auch wenn sie noch nah ist.
+    const near = p.lateral <= limit, quer = course == null ? 0 : Math.min(...[-50, -25, 0, 25].map(d => { const a = clamp(p.along + d, 0, Math.max(0, L.length - 6)); return Math.abs(delta(course, bearing(L.at(a), L.at(a + 6)))); }));
+    const weg = !near || quer > 120 || quer > 50 && p.lateral > 12;
+    if (!weg) this.strikes = 0; else if (course != null) this.strikes++; // im Stand, etwa auf einem Parkplatz, zählt nichts
     if (p.lateral <= limit) this.last = p.along;
-    return { ...p, off: this.strikes >= 3, near: p.lateral <= limit, arrived: this.to === Infinity && L.length - p.along < 25 && p.lateral <= limit };
+    return { ...p, off: this.strikes >= 3, near, treu: !weg, arrived: this.to === Infinity && L.length - p.along < 25 && p.lateral <= limit };
   }
 }
 export const nextIndex = (r, along) => { const i = r.man.findIndex(m => m.along > along + 3); return i < 0 ? r.man.length - 1 : i; };

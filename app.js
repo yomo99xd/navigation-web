@@ -237,7 +237,7 @@ let under = 90; // Höhe der beiden Leisten unten
 // Lichtpunkte laufen auf der Route voraus und zeigen, wohin es geht.
 const funken = [...document.querySelectorAll('.funke')], ruhig = matchMedia('(prefers-reduced-motion:reduce)');
 function sparks(now) {
-  const on = S.leben && !immersiv() && route && prog?.near && !options && !ruhig.matches && place.along != null, L = Math.min(900, cam * .62);
+  const on = S.leben && !immersiv() && route && prog?.treu && !options && !ruhig.matches && place.along != null, L = Math.min(900, cam * .62);
   funken.forEach((e, i) => {
     const t = (now / 3200 + i / funken.length) % 1, d = place.along + 25 + t * L; if (!on || d > route.line.length) { e.style.opacity = 0; return; }
     const q = map.project(route.soft.at(d)); e.style.opacity = Math.sin(Math.PI * t) * .9; e.style.transform = `translate(${q.x}px,${q.y}px) scale(${1.25 - t * .6})`;
@@ -258,6 +258,7 @@ function umgebung(now) {
   const da = k => f.some(x => x.sourceLayer === 'transportation' && x.properties.class === k), neu = { klasse: da('motorway') ? 'motorway' : da('minor') && !f.some(x => /^(trunk|primary|secondary|tertiary)$/.test(x.properties.class)) ? 'minor' : '', ort: map.queryRenderedFeatures([[q.x - w, q.y - w], [q.x + w, q.y + w]], { layers: ['ort'] }).length > 0 }, key = neu.klasse + neu.ort;
   if (key === umAlt) um = neu; umAlt = key; // erst zwei gleiche Messungen zählen. Bebaut heißt: Ort im Umkreis von 90 Metern, breite Straßen liegen oft selbst nicht darin
 }
+window.fahrer = () => ({ c: place.c, h: place.h, treu: !!prog?.treu, auf: prog?.along });
 window.kamera = () => Math.round(cam); // für die Tests
 function strassenweite(now) {
   umgebung(now); if (!route || !prog?.near || place.along == null) return N.weite(null, um.klasse, um.ort);
@@ -267,13 +268,16 @@ function strassenweite(now) {
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); if (map.isMoving() || route) messen(dt); before = now; if (!me || document.hidden) return;
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
-  if (route && prog?.near) {
+  if (route && prog?.treu) {
     const want = Math.min(route.line.length, prog.along + ahead), jump = place.along == null || Math.abs(want - place.along) > 200;
-    place.along = jump ? want : place.along + (want - place.along) * ease; place.c = route.soft.at(place.along);
+    place.along = jump ? want : place.along + (want - place.along) * ease; const auf = route.soft.at(place.along);
+    // Zurück auf der Route gleitet der Pfeil hinüber, statt zu springen.
+    if (place.frei && place.c && N.dist(place.c, auf) < 120) place.rest = [0, 1].map(i => place.c[i] - auf[i]); place.frei = false; if (place.rest) place.rest = jump || Math.abs(place.rest[0]) + Math.abs(place.rest[1]) < 1e-6 ? null : place.rest.map(x => x * (1 - ease));
+    place.c = place.rest ? auf.map((x, i) => x + place.rest[i]) : auf;
     const h = me.v > 1.5 && !prog.off ? N.bearing(route.soft.at(place.along - 4), route.soft.at(place.along + 9)) : heading.h ?? 0;
     place.h = jump ? h : N.norm(place.h + N.delta(place.h, h) * (1 - Math.exp(-dt * 3.2)));
   } else {
-    const want = me.course != null && ahead ? N.offset(me.c, me.course, ahead) : me.c, jump = !place.c || N.dist(place.c, want) > 300;
+    place.frei = true; place.rest = null; const want = me.course != null && ahead ? N.offset(me.c, me.course, ahead) : me.c, jump = !place.c || N.dist(place.c, want) > 300;
     if (route) place.along = prog?.along ?? place.along; else place.along = null;
     place.c = jump ? want : [0, 1].map(i => place.c[i] + (want[i] - place.c[i]) * ease); place.h = jump ? heading.h ?? 0 : N.norm(place.h + N.delta(place.h, heading.h ?? 0) * (1 - Math.exp(-dt * 3.2)));
   }
@@ -353,8 +357,8 @@ function onFix(f) {
         route.etappen.shift(); stops = stops.filter(s => s !== halt.p); erreicht.push(halt.p); merkeRoute(!sim); track.next(halt.along, route.etappen[0]?.along); pins(); say(`Zwischenstopp erreicht: ${halt.p.name}.`);
       }
       if (p.arrived) return arrive();
-      if (p.off) reroute(); else {
-        rb = p.bearing; const i = N.nextIndex(route, p.along), t = voice.prompt(i, route.man[i], route.man[i].along - p.along, f.v); if (t) say(t);
+      if (p.off) reroute(); else if (p.treu) {
+        rb = p.bearing; const i = N.nextIndex(route, p.along), t = voice.prompt(i, route.man[i], route.man[i].along - p.along, f.v); if (t) say(t, route.man[i].ab);
       }
     }
   }
@@ -383,7 +387,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || !wi
 // ---------- Sprache ----------
 let german = null; const speech = window.speechSynthesis;
 const pick = () => { const v = speech?.getVoices().filter(v => v.lang.replace('_', '-').startsWith('de')) ?? []; german = v.find(x => /siri|premium|enhanced|erweitert/i.test(x.name + x.voiceURI)) ?? v.find(x => /anna/i.test(x.name)) ?? v[0] ?? null; }; pick(); speech?.addEventListener?.('voiceschanged', pick);
-function say(t) { toast('🔊 ' + t); if (!S.voice || !speech || ohr) return; if (speech.speaking) speech.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\b([ABLK]) (\d)/g, '$1$2')); u.lang = 'de-DE'; if (german) u.voice = german; speech.speak(u); }
+/** `still` spricht nur. Vor Autobahnabfahrten steht alles Wichtige im Abfahrtsfeld. */
+function say(t, still) { if (!still) toast('🔊 ' + t); if (!S.voice || !speech || ohr) return; if (speech.speaking) speech.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\b([ABLK]) (\d)/g, '$1$2')); u.lang = 'de-DE'; if (german) u.voice = german; speech.speak(u); }
 
 // ---------- Dienste ----------
 async function ask(url, body, type) {
@@ -433,7 +438,7 @@ function signalsNear(d) {
   ask(OVERPASS, 'data=' + encodeURIComponent(N.signalQuery(r.line, from)), 'application/x-www-form-urlencoded').then(x => { if (route === r) signals = [...signals, ...N.mergeSignals(x.elements, r.line, from)].slice(-200); }, () => {});
 }
 async function reroute() {
-  if (options || pin || Date.now() - asked < 8000) return; asked = Date.now(); const r = route, id = job; toast('Neue Route wird berechnet …');
+  if (options || pin || Date.now() - asked < 6000) return; asked = Date.now(); const r = route, id = job; toast('Neue Route wird berechnet …');
   try { const [n] = await routes(0); if (n && route === r && id === job) begin(n, !!sim); } catch { /* nächster Versuch folgt von selbst */ }
 }
 // ---------- Letzte Route ----------
@@ -458,7 +463,7 @@ async function letzteRoute() {
   try { const [x] = await routes(0); if (id !== job) return; if (!x) throw { status: 400 }; begin(x, false); toast(`Weiter nach ${l.ziel.name}.`); }
   catch (e) { if (id !== job) return; dest = null; stops = []; klage(e); }
 }
-function stop() { if (route) merkeRoute(false); erreicht = []; close(); clearInterval(sim); sim = null; route = track = prog = options = back = null; dest = null; stops = []; setPin(false); road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); bar(); follow0(); drawRoute(); drawSigns(); }
+function stop() { if (route) merkeRoute(false); erreicht = []; close(); clearInterval(sim); sim = null; route = track = prog = options = back = null; dest = null; stops = []; setPin(false); road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); B.classList.remove('abfahren'); bar(); follow0(); drawRoute(); drawSigns(); }
 function arrive() { const s = !!sim; stop(); say('Du hast dein Ziel erreicht.'); if (s) last = null; }
 
 /** Probefahrt: fährt die Route ab, ohne dass sich das Handy bewegt. */
@@ -473,6 +478,16 @@ const plate = s => { const m = number(s); return m ? `<i class="sch ${m[1] === '
 const title = m => m.kind === 'ziel' ? esc(dest?.name ?? 'Ziel') : m.kind === 'halt' ? esc(m.name ?? 'Zwischenstopp') : [m.exit && `Ausfahrt ${esc(m.exit)}`, m.kind === 'kreisel' && m.round ? `${m.round}. Ausfahrt` : '', m.street && plate(m.street)].filter(Boolean).join(' ') || esc(m.toward || m.text);
 const clock = t => t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 let list = false, begun = 1;
+/** Kleines Feld vor Autobahnabfahrten. Der rote Satz kommt erst, wenn vorher nachweislich keine andere Abfahrt mehr liegt. */
+function abfahrt(m, d) {
+  if (m.ab && d < 6000 && !m.gefragt) {
+    m.gefragt = true; const von = Math.max(0, m.along - 3000), stueck = route.line.slice(von, Math.min(route.line.length, m.along + 60)), lang = new N.Line(stueck).length;
+    nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: stueck.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.end_shape_index', 'shape', 'node.type', 'node.intersecting_edge.use', 'node.intersecting_edge.driveability'], action: 'include' } }), 'text/plain')).then(x => { m.davor = N.andereAbfahrten(x, lang, m.along - von)?.map(s => von + s); }, () => {});
+  }
+  const an = m.ab && d <= 2000 && d > 5 && !list && !options && !pin && !!prog?.treu; B.classList.toggle('abfahren', an); if (!an) return;
+  const jetzt = m.along - d, satz = !m.davor ? '' : m.davor.some(s => s > jetzt + 5) ? '<em>Noch nicht abfahren</em>' : '<strong>Bitte nehmen Sie die nächste Abfahrt</strong>';
+  set('abfahrt', `<p><b>${N.km(d).join(' ')}</b>${m.exit ? `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V4M8 15 17 6M11 5.500h6.500V12"/></svg>${esc(m.exit)}</i>` : ''}</p>${satz || `<em>Abfahrt${m.toward ? ' ' + esc(m.toward.split(', ')[0]) : ''}</em>`}`);
+}
 function hud() {
   const k = Math.round(me.v * 3.6), lim = here()?.limit, m = nextMan();
   $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
@@ -482,6 +497,7 @@ function hud() {
 const [km, unit] = N.km(rest);
     set('eta', `<span><b>${clock(new Date(Date.now() + sec * 1000))}</b> Ankunft</span><span class="dauer"><b>${N.minutes(sec)}</b></span><span><b>${km}</b> ${unit}</span>`);
     $('weg').style.transform = `scaleX(${Math.min(1, Math.max(.02, 1 - rest / begun)).toFixed(3)})`;
+    abfahrt(m, d);
     set('str', plate(here()?.name ?? '')); set('strasse', plate(here()?.name ?? ''));
   }
   under = innerHeight - $('foot').offsetTop; B.style.setProperty('--u', under + 'px'); B.style.setProperty('--f', Math.round(fahrerY()) + 'px');

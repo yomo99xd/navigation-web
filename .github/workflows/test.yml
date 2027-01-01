@@ -7,7 +7,7 @@ concurrency: { group: test, cancel-in-progress: true }
 jobs:
   fahrt:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom, stimme, sicherung] } }
+    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom, stimme, sicherung, abweichen] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

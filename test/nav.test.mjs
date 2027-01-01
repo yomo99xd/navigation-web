@@ -8,6 +8,13 @@ assert.equal(r.man.length, 2); assert.equal(r.man[0].kind, 'links'); assert.ok(M
 const t = new N.Tracker(r); let u = t.update(N.offset(pts[5], 0, 8), 5, 90); assert.ok(Math.abs(u.along - 500) < 2 && !u.off); assert.equal(N.nextIndex(r, u.along), 0); assert.equal(N.nextIndex(r, 2100), 1);
 for (let i = 0; i < 3; i++) u = t.update(N.offset(pts[8], 180, 200), 5, 180); assert.ok(u.off);
 assert.ok(new N.Tracker(r).update(pts[40], 5, 0).arrived);
+// Umgedreht: Wer die Route entgegen fährt, darf nicht auf ihr festkleben. Abbiegen in eine Seitenstraße löst den Pfeil, bevor sie weit weg ist. Im Stand passiert nichts.
+{ const k = new N.Tracker(r); let u; for (let d = 300; d <= 900; d += 15) { u = k.update(r.line.at(d), 5, 90); assert.ok(u.treu && !u.off); } for (let i = 1; i <= 3; i++) { u = k.update(r.line.at(900 - i * 12), 5, 270); assert.ok(!u.treu); } assert.ok(u.off);
+  const q = new N.Tracker(r); q.update(pts[8], 5, 90); u = q.update(N.offset(pts[8], 180, 16), 5, 180); assert.ok(!u.treu && !u.off); q.update(N.offset(pts[8], 180, 30), 5, 180); assert.ok(q.update(N.offset(pts[8], 180, 44), 5, 180).off);
+  const e = new N.Tracker(r); for (let d = 1800; d < 2200; d += 10) { u = e.update(r.line.at(d), 5, d < 2020 ? 90 : 0); assert.ok(u.treu, 'Kurve bei ' + d); } const st = new N.Tracker(r); st.update(pts[3], 5, 90); for (let i = 0; i < 9; i++) u = st.update(N.offset(pts[3], 180, 60), 5, null); assert.ok(!u.off && !u.treu); }
+// Abfahrten davor: Auffahrten zählen nicht, Abfahrten und Rastplätze schon
+{ const ed = (i, x, type = 'street_intersection') => ({ end_shape_index: i, end_node: { type, intersecting_edges: [x] } }), R = { shape: enc(pts.slice(0, 21)), edges: [ed(3, { use: 'ramp', driveability: 'backward' }), ed(6, { use: 'ramp', driveability: 'forward' }, 'motor_way_junction'), ed(9, { use: 'service_road', driveability: 'forward' }, 'motor_way_junction'), ed(12, { use: 'track', driveability: 'both' }), ed(20, { use: 'road', driveability: 'forward' }, 'motor_way_junction')] };
+  assert.deepEqual(N.andereAbfahrten(R, 2000, 2000).map(Math.round), [600, 900]); assert.equal(N.andereAbfahrten(R, 2600, 2600), null); assert.equal(N.andereAbfahrten({}, 1, 1), null); }
 // Wenden auf derselben Straße: Die Stelle darf nicht auf den falschen Ast springen.
 { const o = [7, 51.5], w = new N.Line([o, N.offset(o, 90, 250), N.offset(o, 90, 300), N.offset(o, 90, 250), o]), k = new N.Tracker({ line: w });
   for (let d = 0; d < 570; d += 6) assert.ok(Math.abs(k.update(w.at(d), 5, N.bearing(w.at(d), w.at(d + 8))).along - d) < 9, 'Wenden bei ' + d); }
