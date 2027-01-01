@@ -15,7 +15,8 @@ await Promise.all(Object.entries(WEGE).map(async ([name, [von, nach, pausen]]) =
     let i = 1; for (const s of pausen) { await p.waitForTimeout(s * 1000); await shot(i++); }
     await p.waitForTimeout(10500); await shot('ruhe'); await p.evaluate(() => window.wecken()); await p.waitForTimeout(700); await shot('wach');
     const raus = n => p.evaluate(async n => { const e = document.querySelector('.maplibregl-canvas'); for (let i = 0; i < n; i++) { e.dispatchEvent(new WheelEvent('wheel', { deltaY: 60, clientX: 196, clientY: 330, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 60)); } }, n);
-    await raus(8); await p.waitForTimeout(6000); await shot('weit'); await raus(9); await p.waitForTimeout(6000); await shot('weiter'); await p.tap('#mitte'); await p.waitForTimeout(4000);
+    await raus(8); await p.waitForTimeout(6000); await shot('weit'); await raus(9); await p.waitForTimeout(6000); await shot('weiter'); await p.evaluate(() => document.querySelector('#mitte').click()); await p.waitForTimeout(4000); // der Knopf verschwindet nach zehn Sekunden von selbst
+   
     if (name === 'stadt') {
       await p.tap('#komp'); await p.waitForTimeout(7000); await shot('2d'); await p.tap('#komp'); await p.tap('[data-a=zahn]'); await p.waitForTimeout(500); await shot('einstellungen'); await p.tap('[data-k=look][data-v=day]'); await p.tap('#sheet [data-a=zu]'); await p.waitForTimeout(8000); await shot('tag');
       await p.tap('[data-a=zahn]'); await p.tap('[data-k=bau][data-v="0"]'); await p.tap('[data-k=look][data-v=night]'); await p.tap('#sheet [data-a=zu]'); await p.waitForTimeout(7000); await shot('weich');
