@@ -2,22 +2,21 @@ name: Test
 on:
   push: { branches: [main], paths-ignore: ["**.md"] }
   workflow_dispatch:
-permissions: { contents: write } # nur für den Zweig bilder
+permissions: { contents: write } # nur für die Zweige bilder-*
 concurrency: { group: test, cancel-in-progress: true }
 jobs:
   fahrt:
     runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: node test/nav.test.mjs
       - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
-      - run: node test/immersiv.mjs
-      - if: github.ref_name == 'main'
-        run: node test/haeuser.mjs && node test/fahrt.mjs
+      - run: node test/${{ matrix.test }}.mjs
       - name: Bilder ablegen
         if: always()
         run: |
-          cd bilder && git init -q -b bilder && git add -A
+          cd bilder && git init -q -b bilder-${{ matrix.test }} && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Bilder zu $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder-${{ matrix.test }}
