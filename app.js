@@ -34,9 +34,12 @@ function style() {
   // Der ferne Teil der Route liegt in einer eigenen Quelle, damit unterwegs nur das nahe Stück neu gezeichnet wird.
   const at = layers.findIndex(l => l.id === 'route-casing');
   layers.splice(at, 0, ...layers.filter(l => l.source === 'route').map(l => ({ ...structuredClone(l), id: l.id + '-fern', source: 'route-fern' })));
-  return { version: 8, sources, layers };
+  // Weiches Licht von schräg hinten, damit runde Wände sanft verlaufen
+  return { version: 8, sources, layers, light: { anchor: 'viewport', position: [1.5, 205, 50], color: '#ffffff', intensity: night() ? .28 : .2 } };
 }
-const map = new maplibregl.Map({ container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, fadeDuration: 120, pitchWithRotate: false });
+// Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
+const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -65,27 +68,27 @@ const NEAR = 15000, STEP = 5000;
 function drawRoute() {
   if (!ready) return;
   if (options) {
-    put('route', lineOf(options[sel].line.p)); put('route-fern', empty);
-    put('route-alternatives', { type: 'FeatureCollection', features: options.filter((_, i) => i !== sel).map(r => lineOf(r.line.p)) });
+    put('route', lineOf(options[sel].soft.line.p)); put('route-fern', empty);
+    put('route-alternatives', { type: 'FeatureCollection', features: options.filter((_, i) => i !== sel).map(r => lineOf(r.soft.line.p)) });
     put('target', dots([options[sel].line.p.at(-1)])); farFrom = -1; return;
   }
   if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives', 'target']) put(k, empty); farFrom = -1; return; }
   const d = place.along ?? 0, base = Math.floor(d / STEP) * STEP + NEAR;
-  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.line.slice(base, Infinity))); put('target', dots([route.line.p.at(-1)])); }
-  put('route', lineOf(route.line.slice(d, base)));
+  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', dots([route.line.p.at(-1)])); }
+  put('route', lineOf(route.soft.slice(d, base)));
 }
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
 const number = s => /^([AB]) ?(\d+)$/.exec(s ?? '');
 function arrowAt(d) {
-  const p = route.line.slice(Math.max(0, d - 22), d + 24), end = Math.min(route.line.length, d + 24);
-  return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.line.at(end - 5), p.at(-1)) })] };
+  const p = route.soft.slice(Math.max(0, d - 22), d + 24), end = Math.min(route.line.length, d + 24);
+  return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.soft.at(end - 5), p.at(-1)) })] };
 }
 function drawSigns() {
   if (!ready) return;
   const m = nextMan(), key = [nav(), S.d3, m?.along, signals.length].join('|');
   if (key === shownSigns) return; shownSigns = key;
   const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  show('haus-3d', S.d3); show('haus', !S.d3);
+  for (const l of ['haus-3d', 'dach1', 'dach2']) show(l, S.d3); show('haus', !S.d3);
   put('manoever', m && m.kind !== 'ziel' ? arrowAt(m.along) : empty);
   put('ampeln', nav() ? dots(signals) : empty);
 }
@@ -133,8 +136,8 @@ function frame(now) {
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
   if (route && prog?.near) {
     const want = Math.min(route.line.length, prog.along + ahead), jump = place.along == null || Math.abs(want - place.along) > 200;
-    place.along = jump ? want : place.along + (want - place.along) * ease; place.c = route.line.at(place.along);
-    const h = me.v > 1.5 && !prog.off ? N.bearing(route.line.at(place.along - 4), route.line.at(place.along + 9)) : heading.h ?? 0;
+    place.along = jump ? want : place.along + (want - place.along) * ease; place.c = route.soft.at(place.along);
+    const h = me.v > 1.5 && !prog.off ? N.bearing(route.soft.at(place.along - 4), route.soft.at(place.along + 9)) : heading.h ?? 0;
     place.h = jump ? h : N.norm(place.h + N.delta(place.h, h) * (1 - Math.exp(-dt * 3.2)));
   } else {
     const want = me.course != null && ahead ? N.offset(me.c, me.course, ahead) : me.c, jump = !place.c || N.dist(place.c, want) > 300;

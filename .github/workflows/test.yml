@@ -1,6 +1,6 @@
 name: Test
 on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
+  push: { branches: [main, weich], paths-ignore: ["**.md"] }
   workflow_dispatch:
 permissions: { contents: write } # nur für den Zweig bilder
 concurrency: { group: test, cancel-in-progress: true }

@@ -55,6 +55,32 @@ export class Line {
   }
 }
 
+/** Geschwungene Fassung der Route zum Zeichnen. Gerechnet wird weiter mit der genauen Linie, `s` rechnet Strecken um. */
+export class Soft {
+  constructor(line, reach = 26, dev = 2.5) {
+    const p = line.p, out = [p[0]], marks = [[0, 0]], m = EARTH * RAD;
+    for (let i = 1; i < p.length - 1; i++) {
+      const v = p[i], k = Math.cos(v[1] * RAD), la = line.c[i] - line.c[i - 1], lb = line.c[i + 1] - line.c[i];
+      const A = [(p[i - 1][0] - v[0]) * k * m, (p[i - 1][1] - v[1]) * m], C = [(p[i + 1][0] - v[0]) * k * m, (p[i + 1][1] - v[1]) * m];
+      const turn = Math.PI - Math.acos(clamp((A[0] * C[0] + A[1] * C[1]) / Math.max(1e-9, Math.hypot(...A) * Math.hypot(...C)), -1, 1));
+      const c = turn > .07 ? Math.min(reach, .45 * la, .45 * lb, 2 * dev / Math.sin(turn / 2)) : 0;
+      if (c < .4) { marks.push([line.c[i], out.length]); out.push(v); continue; }
+      const a = line.at(line.c[i] - c), b = line.at(line.c[i] + c), n = clamp(Math.round(turn / .2), 2, 8);
+      for (let j = 0; j <= n; j++) { const t = j / n, u = 1 - t; if (!j || j === n) marks.push([line.c[i] + (j ? c : -c), out.length]); out.push([0, 1].map(x => u * u * a[x] + 2 * u * t * v[x] + t * t * b[x])); }
+    }
+    marks.push([line.length, out.length]); out.push(p.at(-1));
+    const sum = [0]; for (let i = 1; i < out.length; i++) sum.push(sum[i - 1] + dist(out[i - 1], out[i]));
+    this.line = new Line(out); this.from = marks.map(x => x[0]); this.to = marks.map(x => sum[x[1]]);
+  }
+  s(d) {
+    const f = this.from, t = this.to; if (d <= 0) return 0; if (d >= f.at(-1)) return this.line.length;
+    let lo = 0, hi = f.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m] <= d) lo = m; else hi = m; }
+    return t[lo] + (d - f[lo]) / Math.max(1e-6, f[hi] - f[lo]) * (t[hi] - t[lo]);
+  }
+  at(d) { return this.line.at(this.s(d)); }
+  slice(a, b) { return this.line.slice(this.s(a), this.s(b)); }
+}
+
 const KIND = { 4: 'ziel', 5: 'ziel', 6: 'ziel', 9: 'halbrechts', 10: 'rechts', 11: 'scharfrechts', 12: 'wenden', 13: 'wenden', 14: 'scharflinks', 15: 'links', 16: 'halblinks', 18: 'halbrechts', 19: 'halblinks', 20: 'halbrechts', 21: 'halblinks', 23: 'halbrechts', 24: 'halblinks', 25: 'einfaedeln', 37: 'einfaedeln', 38: 'einfaedeln', 26: 'kreisel', 27: 'kreisel' };
 
 export function routeRequest(from, course, to, o, alternates) {
@@ -81,7 +107,7 @@ function parseTrip(trip) {
     man.push({ along: along[s.begin_shape_index], text: s.instruction, kind: KIND[s.type] ?? 'gerade', street: g.exit_branch_elements?.[0]?.text ?? names[0] ?? '', exit: g.exit_number_elements?.[0]?.text ?? '', round: s.roundabout_exit_count, toward, spoken: s.verbal_pre_transition_instruction ?? s.instruction });
   }
   if (man.at(-1)?.kind !== 'ziel') man.push({ along: line.length, text: 'Du hast dein Ziel erreicht.', kind: 'ziel', street: '', exit: '', toward: '', spoken: '' });
-  return { line, man, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
+  return { line, soft: new Soft(line), man, time: trip.summary.time, toll: !!trip.summary.has_toll, via: Object.entries(share).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' };
 }
 
 /** Tempolimit und Straßenname je Abschnitt. Passt die Strecke nicht zur Route, lieber kein Schild als ein falsches. */

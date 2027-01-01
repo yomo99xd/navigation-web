@@ -32,7 +32,6 @@ def web(layers, night):
             if i in ("road-minor", "road-medium"): p["line-color"] = "#64788f"
             if i in ("road-primary", "road-major"): p["line-color"] = "#7288a1"
         if i == "path": p["line-width"] = stops(14.5, .6, 17, 2, 20, 8)
-        if i == "haus-3d": p["fill-extrusion-opacity"] = .62 if night else .75
         if i in ("route", "route-alternatives"): p["line-width"] = stops(*ROUTE)
         if i == "route-casing":
             p["line-width"] = stops(*(x if k % 2 == 0 else x + 2.5 for k, x in enumerate(ROUTE)))
@@ -44,7 +43,30 @@ def web(layers, night):
                       "text-rotation-alignment": "map", "text-pitch-alignment": "viewport", "text-max-angle": 45, "symbol-spacing": 220, "text-padding": 2,
                       "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 16 if big else 15, 18, 18]})
             p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
+        if i == "haus-3d":
+            # Weicher Schatten am Boden, darüber das Haus in drei Lagen: Die oberen sind schmaler und heller, das ergibt eine runde Dachkante.
+            for n, w, blur, a, off in (("schatten-weit", 9, 8, .30, 2.5), ("schatten-nah", 4.5, 4, .34, 1)):
+                m = lambda x: ["interpolate", ["exponential", 2], ["zoom"], 15, round(x * .68, 2), 19, round(x * 10.9, 2)]
+                res.append({"id": n, "type": "line", "source": "map", "source-layer": "building", "minzoom": 15, "layout": {"line-join": "round"},
+                            "paint": {"line-color": "#0c1420" if night else "#8d8775", "line-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, a], "line-width": m(w), "line-blur": m(blur),
+                                      "line-translate": ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [.68 * off, .5 * off]], 19, ["literal", [10.9 * off, 8 * off]]], "line-translate-anchor": "viewport"}})
+            h = ["coalesce", ["get", "render_height"], 6]; cut = ["min", 1.5, ["*", .25, h]]; grow = lambda v: ["interpolate", ["linear"], ["zoom"], 14, 0, 15, v]
+            low = ["coalesce", ["get", "render_min_height"], 0]
+            col = (("#44546f", "#50638a"), ("#4a5b78", "#566a92"), ("#50627f", "#5c719a")) if night else (("#dcd8cf", "#cfcbc1"), ("#e4e0d8", "#d8d4cb"), ("#ebe8e1", "#e0dcd4"))
+            base = l
+            for n, (t0, t1), (c0, c1), lay in (("haus-3d", (1, None), col[0], "building"), ("dach1", (1, .4), col[1], "dach1"), ("dach2", (.4, 0), col[2], "dach2")):
+                d = json.loads(json.dumps(base)); d["id"] = n; d["source-layer"] = lay; q = d["paint"]
+                at = lambda f: ["-", h, ["*", f, cut]]
+                q["fill-extrusion-base"] = grow(low if t1 is None else at(t0)); q["fill-extrusion-height"] = grow(at(t0) if t1 is None else at(t1))
+                q["fill-extrusion-color"] = ["interpolate", ["linear"], h, 4, c0, 30, c1]; q["fill-extrusion-opacity"] = 1; q["fill-extrusion-vertical-gradient"] = t1 is None
+                res.append(d)
+            continue
+        if i.startswith("rand-"): p["line-blur"] = 1.2
         res.append(l)
+        if i in ("field", "wood", "park", "cemetery", "water"):
+            # Ränder von Grün und Wasser laufen weich aus.
+            res.append({"id": i + "-rand", "type": "line", "source": "map", "source-layer": l["source-layer"], "minzoom": 14, **({"filter": l["filter"]} if "filter" in l else {}), "layout": {"line-join": "round"},
+                        "paint": {"line-color": p["fill-color"], "line-width": stops(14, 2, 16, 7, 18, 16), "line-blur": stops(14, 2, 16, 7, 18, 16), "line-opacity": .8}})
         if i == "route":
             line = {"line-cap": "round", "line-join": "round"}
             # Weißer Pfeil auf der Fahrbahn an der nächsten Abbiegung
