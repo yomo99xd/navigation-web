@@ -413,8 +413,8 @@ function addStop(p, vorn = false) { // vorn = noch vor den anderen Zwischenstopp
 function setPin(on) { if (pin === on) return; pin = on; B.classList.toggle('setzen', on); if (on) { close(); quiet(); free = Infinity; moved = true; } else if (!options) follow0(); }
 function overview() {
   const b = new maplibregl.LngLatBounds(); for (const r of options) for (const p of r.line.p) b.extend(p); for (const p of stops) b.extend(p.c);
-  const h = $('sheet').offsetHeight; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // sonst zählt der Rand der Fahransicht doppelt
-  map.fitBounds(b, { padding: { top: nav() && innerWidth < innerHeight ? $('turn').offsetTop + $('turn').offsetHeight + 64 : 64, left: 84, right: 84, bottom: Math.min(h + 24, innerHeight - 160) }, bearing: 0, pitch: 0, maxZoom: 16.5, duration: 600 });
+  const h = $('sheet').offsetHeight, unten = Math.min(h + 24, innerHeight - 160); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // sonst zählt der Rand der Fahransicht doppelt
+  map.fitBounds(b, { padding: { top: Math.max(20, Math.min(nav() && innerWidth < innerHeight ? $('turn').offsetTop + $('turn').offsetHeight + 64 : 64, innerHeight - unten - 50)), left: 84, right: 84, bottom: unten }, bearing: 0, pitch: 0, maxZoom: 16.5, duration: 600 });
 }
 function begin(r, simulate) {
   options = null; back = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
@@ -528,7 +528,7 @@ function choose() {
 const Hoeren = window.SpeechRecognition ?? window.webkitSpeechRecognition, mikro = $('mikro'), BEISPIELE = ['Navigiere nach Köln', 'Bring mich nach Hause', 'Nächste Tankstelle', 'Ladesäule am Ziel'];
 let ohr = null, gehoert = '', stille = 0;
 const ohrZu = () => { clearTimeout(stille); const o = ohr; ohr = null; try { o?.abort(); } catch { /* schon beendet */ } $('hoeren').className = ''; mikro.classList.remove('an'); };
-const ohrZeigen = (kopf, text, feld = false) => { $('hoeren').innerHTML = `<button class="x" data-a="ohrzu" aria-label="Schließen">${icon('x')}</button><i class="wellen"><i></i><i></i><i></i><i></i><i></i></i><b>${esc(kopf)}</b>${feld ? '<input id="diktat" type="text" enterkeyhint="go" placeholder="Ziel sprechen oder tippen" autocomplete="off" autocorrect="off" aria-label="Ziel">' : ''}<small>${esc(text)}</small>`; $('hoeren').className = 'on' + (feld ? ' feld' : ''); };
+const ohrZeigen = (kopf, text, feld = false) => { $('hoeren').innerHTML = `<button class="x" data-a="ohrzu" aria-label="Schließen">${icon('x')}</button><i class="wellen"><i></i><i></i><i></i><i></i><i></i></i><b>${esc(kopf)}</b>${feld ? '<input id="diktat" type="text" enterkeyhint="go" placeholder="Ziel sprechen oder tippen" autocomplete="off" autocorrect="off" aria-label="Ziel">' : ''}<small>${esc(text)}</small>`; $('hoeren').className = 'on' + (feld ? ' tippen' : ''); };
 /** Ohne Spracherkennung, etwa vom Home-Bildschirm gestartet, hilft das Mikrofon der Tastatur. */
 function diktat(grund) { ohrZu(); ohrZeigen('Wohin möchtest du?', grund, true); $('diktat').focus(); }
 function zuhoeren() {
@@ -543,7 +543,7 @@ function zuhoeren() {
   try { o.start(); } catch { diktat('Die Spracherkennung startet gerade nicht.'); }
 }
 function fertigGehoert() { const t = gehoert; ohrZu(); if (t) ausfuehren(t); else toast('Ich habe nichts gehört. Tippe noch einmal auf das Mikrofon.'); }
-const OSM = { tank: '[amenity=fuel]', markt: '[shop=supermarket]', parken: '[amenity=parking][access!~"^(private|no|customers|permit)$"][parking!=street_side]' }, KURZ = { tank: 'Tankstelle', markt: 'Supermarkt', parken: 'Parkplatz', laden: 'Ladestation' };
+const OSM = { tank: 'amenity:fuel', markt: 'shop:supermarket', parken: 'amenity:parking' }, KURZ = { tank: 'Tankstelle', markt: 'Supermarkt', parken: 'Parkplatz' };
 /** Passende Orte rund um eine Stelle. Ladesäulen kommen aus dem eigenen Register und passen zum gewählten Stecker. */
 async function orteBei(typ, c) {
   if (typ === 'laden') {
@@ -551,11 +551,10 @@ async function orteBei(typ, c) {
     const all = await Promise.all(keys.map(k => fetch('laden/' + k + '.json').then(r => r.ok ? r.json() : null, () => null)));
     return all.flatMap(f => f ? f.s.filter(s => passt(s).length).map(s => ({ name: f.b[s[2]], detail: 'Ladestation, ' + kiloWatt(Math.max(...passt(s).map(i => s[4 + 2 * i]))), c: [s[0], s[1]] })) : []);
   }
-  for (const r of [6000, 25000]) try {
-    const x = await ask(OVERPASS, 'data=' + encodeURIComponent(`[out:json][timeout:15];nwr(around:${r},${c[1].toFixed(3)},${c[0].toFixed(3)})${OSM[typ]};out tags center 300;`), 'application/x-www-form-urlencoded');
-    const l = x.elements.map(e => ({ name: e.tags?.name ?? e.tags?.brand ?? KURZ[typ], detail: [KURZ[typ], [e.tags?.['addr:street'], e.tags?.['addr:housenumber']].filter(Boolean).join(' ')].filter(Boolean).join(', '), c: [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat] })).filter(p => p.c[0] != null); if (l.length) return l;
-  } catch { break; }
-  return suchen(KURZ[typ], c);
+  // Unterwegs wird auch weiter vorn auf der Route gesucht.
+  const um = [c], v = nav() && prog && c !== dest?.c ? prog.along : null; if (v != null) for (const d of [6000, 15000, 30000]) if (v + d < route.line.length) um.push(route.line.at(v + d));
+  const bei = async (r, n) => (await Promise.all(um.map(q => ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: q[1].toFixed(3), lon: q[0].toFixed(3), radius: r, limit: n, lang: 'de', osm_tag: OSM[typ] })).then(N.parsePlaces)))).flat().map(p => ({ ...p, detail: [KURZ[typ], p.detail].filter(Boolean).join(', ') }));
+  const l = await bei(8, 30); return l.length ? l : bei(40, 10);
 }
 const suchen = async (q, c) => N.parsePlaces(await ask(SEARCH + '?' + new URLSearchParams({ q, limit: 12, lang: 'de', ...c && { lat: c[1].toFixed(2), lon: c[0].toFixed(2) } })));
 /** Der günstigste Ort: auf der Route voraus und nah an der Strecke, sonst der nächste. Hinter dem Auto zählt weniger. */
@@ -572,7 +571,7 @@ async function ausfuehren(text) {
   const id = ++job, was = b.art === 'nah' ? ORTSNAME[b.typ] : b.ziel; toast(`„${was}“ wird gesucht …`, 2e4);
   try {
     const amZiel = b.amZiel && dest, c = amZiel ? dest.c : place.c ?? me.c, l = b.art === 'nah' ? await orteBei(b.typ, c) : await suchen(b.ziel, c); if (id !== job) return;
-    const p = b.art === 'nah' || b.nah ? bester(l, c, amZiel) : l[0];
+    let p = b.art === 'nah' || b.nah ? bester(l, c, amZiel) : l[0]; if (b.art === 'nah' && p && N.dist(c, p.c) > 60000) p = null;
     if (!p) { quiet(); search(); $('q').value = was; $('hits').innerHTML = '<p class="note">Dazu wurde nichts gefunden. Du kannst das Ziel hier anpassen.</p>'; return; }
     // Unterwegs wird eine Tankstelle oder Ladesäule zum Zwischenstopp, das eigentliche Ziel bleibt. Am Ziel selbst ist sie das neue Ende.
     hin(p, b.art === 'nah' && !amZiel);
