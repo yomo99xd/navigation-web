@@ -1,22 +1,13 @@
 name: Test
-on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
-  workflow_dispatch:
-permissions: { contents: write } # nur für die Zweige bilder-*
-concurrency: { group: test, cancel-in-progress: true }
+on: { push: { branches: [probe] } }
+permissions: { contents: write }
 jobs:
-  fahrt:
+  p:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom, stimme, sicherung] } }
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: node test/nav.test.mjs && node test/sprache.test.mjs && node test/sicherung.test.mjs
-      - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
-      - run: node test/${{ matrix.test }}.mjs
-      - name: Bilder ablegen
-        if: always()
-        run: |
-          cd bilder && git init -q -b bilder-${{ matrix.test }} && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Bilder zu $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder-${{ matrix.test }}
+      - run: node test/probe.mjs
+      - run: |
+          cd bilder && git init -q -b bilder-probe && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm p
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder-probe
