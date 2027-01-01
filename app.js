@@ -38,7 +38,7 @@ function style() {
   }
   // Der ferne Teil der Route liegt in einer eigenen Quelle, damit unterwegs nur das nahe Stück neu gezeichnet wird.
   // Mercedes-Rot färbt Route und Abbiegepfeil passend zum Fahrer-Pfeil.
-  if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; if (l.id === 'route-bruecke') l.paint['fill-extrusion-color'] = night() ? '#e3303c' : '#c8101c'; }
+  if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; if (l.id === 'route-bruecke') l.paint['fill-extrusion-color'][3] = night() ? '#e3303c' : '#c8101c'; }
   const at = layers.findIndex(l => l.id === 'route-casing');
   layers.splice(at, 0, ...layers.filter(l => l.source === 'route').map(l => ({ ...structuredClone(l), id: l.id + '-fern', source: 'route-fern' })));
   // Nummern für Zwischenstopps, Flagge für das Endziel
@@ -84,7 +84,7 @@ map.on('styleimagemissing', ({ id }) => {
 });
 let ready = false, shownSigns = '', farFrom = -1, eigenName = '', grundFilter = null;
 const put = (id, d) => map.getSource(id)?.setData(d);
-map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; drawRoute(); drawSigns(); zebra(true); });
+map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; brueckenBis = null; leer = false; drawRoute(); drawSigns(); zebra(true); });
 const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
 Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
@@ -104,23 +104,23 @@ function drawRoute() {
   if (immersiv() && Math.abs(d - gefahrenBis) > 1) { gefahrenBis = d; put('gefahren', d > 2 ? lineOf(route.soft.slice(Math.max(0, d - 500), d)) : empty); brueckenRoute(d); }
 }
 // ---------- Räumliche Darstellung: Route auf Brücken und Zebrastreifen ----------
-let gefahrenBis = -1, brueckenBis = null, kacheln = 0; map.on('sourcedata', e => { if (e.sourceId === 'map' && e.tile) kacheln++; });
+let gefahrenBis = -1, brueckenBis = null, bruecken = null, leer = false, kacheln = 0; map.on('sourcedata', e => { if (e.sourceId === 'map' && e.tile) kacheln++; });
 /** Führt die Route über eine Brücke, liegt sie dort oben auf der Fahrbahn. Darunter bleibt sie am Boden. */
 function brueckenRoute(d) {
-  if (!S.d3 || map.getZoom() < 15.3) return; const key = Math.floor(d / 60) + '|' + kacheln; if (key === brueckenBis) return; brueckenBis = key;
-  const grid = new Map(), c0 = route.soft.at(d), kx = 111320 * Math.cos(c0[1] * N.RAD), ky = 110574, cell = 20, out = [];
-  for (const f of map.querySourceFeatures('map', { sourceLayer: 'bruecke', filter: ['all', ['==', ['get', 't'], 1], ['<', ['get', 'k'], 3]] })) {
+  if (!S.d3 || map.getZoom() < 15.3) return; const key = Math.floor(d / 400) + '|' + kacheln, neu = key !== brueckenBis; if (neu) { brueckenBis = key; bruecken = { grid: new Map(), c0: route.soft.at(d) }; }
+  const { grid, c0 } = bruecken, kx = 111320 * Math.cos(c0[1] * N.RAD), ky = 110574, cell = 20, out = [];
+  if (neu) for (const f of map.querySourceFeatures('map', { sourceLayer: 'bruecke', filter: ['all', ['==', ['get', 't'], 1], ['<', ['get', 'k'], 3]] })) {
     const q = f.geometry.coordinates[0]; if (f.geometry.type !== 'Polygon') continue; let x = 0, y = 0; for (let i = 0; i < 4; i++) { x += q[i][0] / 4; y += q[i][1] / 4; }
     const b = { x: (x - c0[0]) * kx, y: (y - c0[1]) * ky, ...f.properties }; if (Math.hypot(b.x, b.y) > 2500) continue; const n = Math.ceil(b.l / 2 / cell);
     for (let i = -n; i <= n; i++) { const t = i / n * b.l / 2, k = Math.round((b.x + Math.sin(b.r * N.RAD) * t) / cell) * 4096 + Math.round((b.y + Math.cos(b.r * N.RAD) * t) / cell), g = grid.get(k); if (g) g.push(b); else grid.set(k, [b]); }
   }
-  if (grid.size) for (let s = Math.max(0, d - 120), end = Math.min(route.line.length, d + 1800); s < end; s += 2.5) {
+  if (grid.size) for (let s = d % 2.5 + Math.max(0, Math.floor(d / 2.5) * 2.5 - 150), end = Math.min(route.line.length, d + 1800); s < end; s += 2.5) {
     const p = route.soft.at(s), q = route.soft.at(s + 2.6), x = (p[0] - c0[0]) * kx, y = (p[1] - c0[1]) * ky, dx = (q[0] - p[0]) * kx, dy = (q[1] - p[1]) * ky, l = Math.hypot(dx, dy); if (l < .5) continue;
     let h = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of grid.get((Math.round(x / cell) + i) * 4096 + Math.round(y / cell) + j) ?? []) {
       const sx = Math.sin(b.r * N.RAD), sy = Math.cos(b.r * N.RAD), u = (x - b.x) * sx + (y - b.y) * sy, v = (x - b.x) * sy - (y - b.y) * sx; if (Math.abs(u) <= b.l / 2 + .6 && Math.abs(v) < b.w / 2 + 1 && Math.abs(dx * sx + dy * sy) > .85 * l) h = Math.max(h, b.h); }
-    if (h < 0) continue; const nx = -dy / l * 2.1 / kx, ny = dx / l * 2.1 / ky; out.push(feat({ type: 'Polygon', coordinates: [[[p[0] - nx, p[1] - ny], [q[0] - nx, q[1] - ny], [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny], [p[0] - nx, p[1] - ny]]] }, { h }));
+    if (h < 0) continue; const nx = -dy / l * 2.1 / kx, ny = dx / l * 2.1 / ky; out.push(feat({ type: 'Polygon', coordinates: [[[p[0] - nx, p[1] - ny], [q[0] - nx, q[1] - ny], [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny], [p[0] - nx, p[1] - ny]]] }, { h, v: +(s < d - 1) }));
   }
-  put('route-bruecke', { type: 'FeatureCollection', features: out });
+  if (out.length || !leer) put('route-bruecke', { type: 'FeatureCollection', features: out }); leer = !out.length;
 }
 /** Zebrastreifen: Die Stellen kommen aus OpenStreetMap, die Richtung von der Straße, auf der sie liegen. */
 let uebergang = new Map(), zebraOrt = null, zebraZeit = 0, zebraStand = '';

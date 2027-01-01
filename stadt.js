@@ -79,7 +79,7 @@ export function ebenen(basis, nacht, raum) {
     koerper('bruecke-platte', 'map', 'bruecke', c.kante, ['max', 0, ['-', h, 1.7]], h, { minzoom: BRUECKE, filter: ['==', ['get', 't'], 0] });
     koerper('bruecke-bahn', 'map', 'bruecke', ['match', ['get', 'k'], 0, c.decke[0], 1, c.decke[1], 2, c.decke[2], 3, c.decke[3], c.decke[4]], ['-', h, 1], ['+', h, .3], { minzoom: BRUECKE, filter: ['==', ['get', 't'], 1] });
     koerper('bruecke-strich', 'map', 'bruecke', c.strich, ['+', h, .3], ['+', h, .42], { minzoom: 16, filter: ['==', ['get', 't'], 2] });
-    koerper('route-bruecke', 'route-bruecke', null, c.route, ['-', h, .2], ['+', h, .55], { minzoom: BRUECKE });
+    koerper('route-bruecke', 'route-bruecke', null, ['case', ['==', ['get', 'v'], 1], c.vorbei, c.route], ['-', h, .2], ['+', h, .55], { minzoom: BRUECKE });
     const hoehe = ['+', ['coalesce', ['get', 'render_height'], 6], ['coalesce', ['get', 'dh'], 0]], unten = ['coalesce', ['get', 'render_min_height'], 0], STUFEN = [[13.5, 0], [14, 2.8], [15, 2.2], [16, 1.7], [17, 1.2], [18, 1]];
     const wuchs = (v, p = 0) => ['interpolate', ['linear'], ['zoom'], ...STUFEN.flatMap(([z, k]) => [z, k ? ['+', p * k, v, ['*', k - 1, ['min', v, 24]]] : 0])], ton = ['match', ['coalesce', ['get', 'ton'], 0], ...c.wand.slice(1).flatMap((x, i) => [i + 1, x]), c.wand[0]];
     for (const [id, z0, z1] of [['building', 17.2, 24], ['gross0', 16.1, 17.2], ['gross1', 15, 16.1], ['gross2', 13.5, 15]]) koerper('bau-' + id, 'map', id, ton, wuchs(unten), wuchs(hoehe), { minzoom: z0, maxzoom: z1 });
