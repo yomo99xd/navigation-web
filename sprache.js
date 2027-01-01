@@ -10,6 +10,7 @@ export function befehl(text) {
   if (/\b(route|navigation|zielführung|fahrt)\b.*\b(beenden?|stoppen?|abbrechen|löschen|aus)\b|\b(beende|stoppe?|lösche)\b.*\b(route|navigation|zielführung|ziel)\b/.test(t)) return { art: 'ende' };
   if (/\b(andere|alternative|neue) (route|strecke|weg)\b|\banderen weg\b|\balternativen?\b/.test(t)) return { art: 'andere' };
   if (/^(los|los geht'?s|losfahren|fahr los|starten?|route starten|navigation starten|starte (?:die )?(?:route|navigation))$/.test(t)) return { art: 'los' };
+  if (/^(?:(?:bitte )?(?:öffne|starte|lade|nimm) )?(?:(?:die |meine )?letzte route|(?:die |meine )?route)(?: (?:wieder )?(?:öffnen|starten|laden|fortsetzen|weiterfahren))?$/.test(t) && /letzte|fortsetzen|weiterfahren/.test(t)) return { art: 'letzte' };
   const stopp = /\b(zwischenstopp|zwischenziel|zwischenhalt)\b/.test(t) || /^(halte?|stoppe?)\b.*\b(an|am|bei|beim|in)\b/.test(t), amZiel = /\b(am|beim|vom|nahe dem) ziel\b|\bam zielort\b/.test(t);
   if (/^(?:.*\b(?:fahr\w*|navigier\w*|bring\w*|führ\w*|route|möchte|will|muss|geh\w*|weg)\b.*\s)?(?:nach hause|zuhause|zu hause|nachhause|heim|heimwärts)$/.test(t)) return { art: 'daheim', name: 'Zuhause', stopp };
   if (/^(?:.*\b(?:fahr\w*|navigier\w*|bring\w*|führ\w*|route|möchte|will|muss|geh\w*|weg)\b.*\s)?(?:zur arbeit|auf arbeit|auf die arbeit|arbeit|ins büro|zum büro)$/.test(t)) return { art: 'daheim', name: 'Arbeit', stopp };

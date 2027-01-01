@@ -1,4 +1,5 @@
 // Web-Testversion der Navigations-App: echte Karte, GPS, Suche, Route und Ansagen.
+import { store, packen, auspacken } from './sicherung.js';
 import * as N from './nav.js';
 import { icon, turn, ORT } from './icons.js';
 import * as SP from './spotify.js';
@@ -7,8 +8,7 @@ import { befehl, ORTSNAME } from './sprache.js';
 
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, stecker: 1, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, stecker: 1 }, MUSTER = { ...S }; Object.assign(S, store.get('set', {}));
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 delete S.car; delete S.pfeil; // früher gab es ein Auto als Symbol, jetzt nur noch den Pfeil
 const save = () => store.set('set', S);
@@ -49,7 +49,7 @@ function style() {
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') + '#' + new URL('.', location.href).href } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') && !store.get('grob') }, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') + '#' + new URL('.', location.href).href } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') && !store.get('grob') }, fadeDuration: 120, maxTileCacheSize: 30, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -312,6 +312,7 @@ function waehle(i) { // i darf über den Rand laufen, 3 ist wieder WhatsApp
 window.addEventListener('resize', reihe);
 function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else { drawn = ''; window.wecken?.(); } waehle(Math.round((pos - 1) / 3) * 3 + 1); }
 function menueZeigen() {
+  const l = nav() ? null : letzte(); $('letzte').hidden = !l; if (l) { $('letzte').classList.toggle('lief', l.lief); set('letzte', `${icon('uhr')}<span><small>${l.lief ? 'Route fortsetzen' : 'Letzte Route'}${l.stopps.length ? ', ' + ueber(l.stopps.length) : ''}</small><b>${esc(l.ziel.name)}</b></span>`); }
   set('uhr', clock(new Date())); const name = nav() && here()?.name; if (name) set('wo', plate(name)); else if (wo) set('wo', esc(wo.name)); if (!window.gestartet || name || !me || Date.now() - woZeit < 12000 || wo && N.dist(wo.c, me.c) < 80) return;
   woZeit = Date.now(); const c = me.c;
   ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: c[1].toFixed(4), lon: c[0].toFixed(4), lang: 'de' })).then(r => { const p = r.features?.[0]?.properties, n = p && (p.street ?? (p.osm_key === 'highway' ? p.name : null) ?? p.district ?? p.city ?? p.name); if (n) { wo = { name: n, c }; set('wo', esc(n)); } }, () => {});
@@ -338,8 +339,9 @@ function musik() {
 const lied = was => async () => { const p = SP.steuern(was); musik(); const t = await p; if (t) toast(t); };
 
 // ---------- Standort ----------
+let standortDa; const standort = new Promise(ja => { standortDa = ja; });
 function onFix(f) {
-  const first = !me; me = f; dark = N.isDark(f.c, Date.now());
+  const first = !me; me = f; if (first) standortDa(); dark = N.isDark(f.c, Date.now());
   if (first) { store.set('ort', f.c.map(x => +x.toFixed(2))); map.jumpTo({ center: f.c }); }
   let rb = null;
   if (track) {
@@ -347,7 +349,7 @@ function onFix(f) {
     if (p) {
       prog = p; signalsNear(p.along); const halt = route.etappen[0];
       if (halt && (p.near && p.along > halt.along - 30 || f.v < 1.5 && N.dist(f.c, halt.p.c) < 60)) {
-        route.etappen.shift(); stops = stops.filter(s => s !== halt.p); track.next(halt.along, route.etappen[0]?.along); pins(); say(`Zwischenstopp erreicht: ${halt.p.name}.`);
+        route.etappen.shift(); stops = stops.filter(s => s !== halt.p); erreicht.push(halt.p); merkeRoute(!sim); track.next(halt.along, route.etappen[0]?.along); pins(); say(`Zwischenstopp erreicht: ${halt.p.name}.`);
       }
       if (p.arrived) return arrive();
       if (p.off) reroute(); else {
@@ -400,7 +402,7 @@ async function goTo(p, keep = false) {
 }
 /** Zwischenstopps geändert: Unterwegs geht es sofort auf der neuen Route weiter, vorher erscheint wieder die Auswahl. */
 async function replan(old, text) {
-  const id = ++job; toast('Route wird neu berechnet …', 2e4);
+  const id = ++job; merkeEntwurf(); toast('Route wird neu berechnet …', 2e4);
   try {
     const r = await routes(2); if (id !== job) return; if (!r.length) throw { status: 400 };
     if (nav() && !options) { const offen = $('sheet').classList.contains('on'); begin(r[0], !!sim); toast(text); if (offen) plan(); } else { options = r; sel = 0; quiet(); drawRoute(); choose(); }
@@ -418,7 +420,7 @@ function overview() {
 }
 function begin(r, simulate) {
   options = null; back = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
-  begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
+  begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; merkeRoute(!sim); B.classList.remove('idle'); bar(); follow0(); drawRoute();
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
     nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.road_class', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain')).then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
 }
@@ -433,7 +435,29 @@ async function reroute() {
   if (options || pin || Date.now() - asked < 8000) return; asked = Date.now(); const r = route, id = job; toast('Neue Route wird berechnet …');
   try { const [n] = await routes(0); if (n && route === r && id === job) begin(n, !!sim); } catch { /* nächster Versuch folgt von selbst */ }
 }
-function stop() { close(); clearInterval(sim); sim = null; route = track = prog = options = back = null; dest = null; stops = []; setPin(false); road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); bar(); follow0(); drawRoute(); drawSigns(); }
+// ---------- Letzte Route ----------
+// Ziel, Zwischenstopps und ihre Reihenfolge werden laufend gemerkt, schon beim Planen. `lief` heißt, dass die App mitten in der Fahrt zugegangen ist.
+let erreicht = [];
+const ortNur = p => ({ name: p.name, detail: p.detail ?? '', c: p.c });
+function merkeRoute(lief) { if (dest) store.set('route', { ziel: ortNur(dest), stopps: (lief ? stops : [...erreicht, ...stops]).map(ortNur), alle: [...erreicht, ...stops].map(ortNur), lief, t: Date.now() }); store.set('entwurf', null); }
+function merkeEntwurf() { if (dest && !nav()) store.set('entwurf', { ziel: ortNur(dest), stopps: stops.map(ortNur), alle: stops.map(ortNur), lief: false, t: Date.now() }); }
+const letzte = () => { const l = store.get('entwurf') ?? store.get('route'); return l?.ziel ? { ...l, lief: l.lief && Date.now() - l.t < 432e5 } : null; };
+const ueber = n => n ? `über ${n} ${n === 1 ? 'Zwischenstopp' : 'Zwischenstopps'}` : 'ohne Zwischenstopp';
+/** Beim Start wird gefragt. Nach „Nein“ kommt dieselbe Route nicht noch einmal, sie bleibt aber im Startmenü. */
+function fragen() {
+  const l = letzte(); if (!l || nav() || l.t === store.get('nein')) return;
+  $('nochmal').innerHTML = `<div><b>Möchtest du die letzte Route öffnen?</b><p>${esc(l.ziel.name)}<small>${ueber(l.stopps.length)}</small></p><span><button data-a="nein">Nein</button><button data-a="letzte" class="ja">Ja</button></span></div>`; $('nochmal').classList.add('on');
+}
+const fragezu = () => $('nochmal').classList.remove('on');
+async function letzteRoute() {
+  fragezu(); const l = letzte(); if (!l) return toast('Es gibt noch keine letzte Route.'); menue(false); if (nav()) return;
+  let id = job; if (!me) { toast('Dein Standort wird noch gesucht, dann öffnet sich deine Route.', 2e4); await standort; if (id !== job || nav() || options) return; }
+  stops = l.stopps; erreicht = l.lief ? l.alle.slice(0, l.alle.length - stops.length) : []; if (!l.lief) return goTo(l.ziel, true);
+  id = ++job; dest = l.ziel; toast('Deine Route wird fortgesetzt …', 2e4);
+  try { const [x] = await routes(0); if (id !== job) return; if (!x) throw { status: 400 }; begin(x, false); toast(`Weiter nach ${l.ziel.name}.`); }
+  catch (e) { if (id !== job) return; dest = null; stops = []; klage(e); }
+}
+function stop() { if (route) merkeRoute(false); erreicht = []; close(); clearInterval(sim); sim = null; route = track = prog = options = back = null; dest = null; stops = []; setPin(false); road = []; signals = []; job++; shownSigns = ''; B.classList.add('idle'); bar(); follow0(); drawRoute(); drawSigns(); }
 function arrive() { const s = !!sim; stop(); say('Du hast dein Ziel erreicht.'); if (s) last = null; }
 
 /** Probefahrt: fährt die Route ab, ohne dass sich das Handy bewegt. */
@@ -522,6 +546,7 @@ function bubble() {
   e.classList.toggle('los', Math.abs((below ? y - 26 : y + h + 26) - q.y) > 3 || q.x < 6 || q.x > innerWidth - 6);
 }
 function choose() {
+  merkeEntwurf();
   sheet(kopf(esc(dest.name), stops.length ? 'über ' + stops.map(p => esc(p.name)).join(', ') : esc(dest.detail ?? ''), 'abbruch') + `<div class="karte wege">${options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time)}</b><small>${[r.via && 'über ' + esc(r.via), r.toll && 'Maut'].filter(Boolean).join(' · ')}</small></span>${options.length > 1 && r.time === Math.min(...options.map(o => o.time)) ? '<u>Schnellste</u>' : ''}<em>${N.km(r.line.length).join(' ')}</em></button>`).join('')}</div><button class="breit" data-a="plan">${icon('plus')}${stops.length ? 'Zwischenstopps bearbeiten' : 'Zwischenstopp hinzufügen'}</button><div class="go"><button class="alt sprich" data-a="mikro" aria-label="Sprechen">${icon('mikro')}</button><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">${icon('mitte')}Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>`); overview();
 }
 // ---------- Route per Sprache ----------
@@ -564,7 +589,7 @@ function bester(l, c, amZiel) {
 }
 async function ausfuehren(text) {
   const b = befehl(text); if (!b) return toast('Das habe ich nicht verstanden. Sag zum Beispiel: Navigiere nach Köln.'); if (b.art === 'nichts') return;
-  if (b.art === 'los') return options ? act.los() : toast('Sag zuerst, wohin es gehen soll.'); if (b.art === 'ende') return options ? act.abbruch() : nav() ? act.ende() : toast('Es läuft gerade keine Route.'); if (b.art === 'andere') return dest ? act.alt() : toast('Es läuft gerade keine Route.');
+  if (b.art === 'los') return options ? act.los() : toast('Sag zuerst, wohin es gehen soll.'); if (b.art === 'ende') return options ? act.abbruch() : nav() ? act.ende() : toast('Es läuft gerade keine Route.'); if (b.art === 'letzte') return letzteRoute(); if (b.art === 'andere') return dest ? act.alt() : toast('Es läuft gerade keine Route.');
   if (menueAn) menue(false); if (!me) return toast('Dein Standort wird noch gesucht. Versuch es gleich noch einmal.'); if (options && nav()) act.abbruch();
   const hin = (p, vorn) => { if (nav() && (b.stopp || vorn)) addStop(p, true); else goTo(p); };
   if (b.art === 'daheim') { const p = store.get('fav', {})[b.name]; if (p) return hin({ ...p }); toast(`Lege zuerst die Adresse für ${b.name} fest.`); return search(b.name); }
@@ -584,13 +609,27 @@ function settings() {
   sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Darstellung', seg('bau', [[0, 'Weich'], [1, 'Immersiv']]), 'stadt'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
     + gruppe('Ladesäulen', `<div class="set hoch"><i class="bild blitz">${icon('blitz')}</i><span>Stecker<small>Die Karte zeigt nur passende Ladesäulen.</small></span><div class="seg viele">${['Typ 2', 'CCS', 'CHAdeMO', 'Schuko'].map((t, i) => `<button data-s="${i}" aria-pressed="${!!(S.stecker >> i & 1)}">${t}</button>`).join('')}</div></div>`)
     + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
+    + gruppe('Sicherung', `<button class="set" data-a="sichern"><i class="bild haken">${icon('sichern')}</i><span>Sicherung speichern<small>Als Datei, zum Beispiel in iCloud Drive</small></span>${icon('vor')}</button>`, `<button class="set" data-a="laden"><i class="bild haken">${icon('holen')}</i><span>Sicherung laden<small>Adressen, letzte Ziele und Einstellungen</small></span>${icon('vor')}</button>`)
     + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Adressen, letzte Ziele und die letzte Route bleiben auf diesem Gerät, dort doppelt gespeichert. In der Sicherungsdatei stehen deine Adressen, gib sie deshalb nicht weiter.</p>');
   $('sheet').scrollTop = y;
 }
 const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
+/** Die Datei überlebt alles auf dem Gerät und bringt die Adressen auch von Safari zum Home-Bildschirm oder auf ein neues iPhone. */
+async function dateiSichern() {
+  const f = new File([packen()], 'Navigation-Sicherung.json', { type: 'application/json' });
+  if (navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); return toast('Sicherung übergeben.'); } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); toast('Die Sicherung liegt bei deinen Downloads.');
+}
+$('datei').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = f.size < 1e6 ? auspacken(await f.text(), { fav: store.get('fav', {}), recent: store.get('recent', []), set: S, route: store.get('route', null) }, MUSTER) : null;
+  if (!r) return toast('Das ist keine Sicherung dieser App.', 6e3);
+  for (const k of ['fav', 'recent', 'route']) if (r[k]) store.set(k, r[k]); Object.assign(S, r.set); save(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('leben', !!S.leben); drawn = ''; restyle(); bar(); settings();
+  toast(`Sicherung geladen: ${r.adressen} ${r.adressen === 1 ? 'Adresse' : 'Adressen'}, ${r.ziele} letzte ${r.ziele === 1 ? 'Ziel' : 'Ziele'} und deine Einstellungen.`, 7e3);
+});
 const act = {
   mikro: zuhoeren, ohrzu: ohrZu,
   lzurueck: lied('zurueck'), lpause: lied('pause'), lweiter: lied('weiter'), spotify() { if (SP.verbunden()) { SP.trennen(); settings(); } else if (nav()) toast('Verbinde Spotify am besten vor der Fahrt. Beende dafür zuerst die Route.'); else SP.anmelden(); },
@@ -601,8 +640,9 @@ const act = {
   mehr() { mehr = !mehr; plan(); }, adresse: () => search('stopp'), setzen: () => setPin(true), setzenweg() { unmark(); setPin(false); plan(); }, stopp() { const p = offered; if (p) addStop(ort(p)); }, hin() { const p = offered; unmark(); if (p) goTo(ort(p)); }, zahn: () => { unmark(); setPin(false); settings(); }, mitte: follow, liste() { list = !list; hud(); },
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
   alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); if (immersiv()) restyle(); else drawSigns(); },
-  abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
-  los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Die Route wird von selbst abgefahren.'); } };
+  abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; store.set('entwurf', null); } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
+  letzte: letzteRoute, nein() { store.set('nein', letzte()?.t); fragezu(); }, sichern: dateiSichern, laden: () => $('datei').click(),
+  los() { const r = options[sel]; if (!nav()) erreicht = []; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; if (!nav()) erreicht = []; close(); begin(r, true); toast('Probefahrt: Die Route wird von selbst abgefahren.'); } };
 // Ruhe: Nach zehn Sekunden ohne Benutzung wird die Bedienleiste kleiner, Kompass und Menüknopf werden durchsichtig.
 // Der erste Tipp holt sie zurück, erst der nächste wählt aus.
 const ruhe = {}, RUHE = 1e4;
@@ -633,7 +673,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
   for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, () => { if (y == null) return; y = null; e.style.transition = ''; e.style.transform = ''; if (d > 90) e.querySelector('header .rund:last-child')?.click(); }); }
 $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('flach', !S.d3); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
-const begonnen = () => { locate.start(); awake(); }; window.addEventListener('getippt', awake);
+const begonnen = () => { locate.start(); awake(); if (!nav() && !options && !/[?&]state=/.test(location.search)) fragen(); }; window.addEventListener('getippt', awake);
 $('heim').innerHTML = icon('raster'); mikro.innerHTML = icon('mikro'); menue(true);
 SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 'Die Anmeldung bei Spotify hat nicht geklappt. Versuch es noch einmal.', 7e3); });
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
