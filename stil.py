@@ -50,7 +50,7 @@ def web(layers, night):
         if i in ("street-minor", "street-major"):
             big = i == "street-major"
             o.pop("text-letter-spacing", None)
-            o.update({"text-field": ["coalesce", ["get", "name:de"], ["get", "name"]], "text-font": ["Inter Medium", "sans-serif"],
+            o.update({"text-field": ["coalesce", ["get", "name:de"], ["get", "name"]], "text-font": ["Karte Medium", "sans-serif"],
                       "text-rotation-alignment": "map", "text-pitch-alignment": "viewport", "text-max-angle": 45, "symbol-spacing": 220, "text-padding": 2,
                       "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 16 if big else 15, 18, 18]})
             p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
@@ -107,6 +107,6 @@ for n in ("night", "day"):
     s = json.load(open(f"{sys.argv[1]}/{n}.json"))
     for l in s["layers"]:
         f = l.get("layout", {}).get("text-font")
-        if f: l["layout"]["text-font"] = ["Inter Bold" if "SemiBold" in f[0] else "Inter Medium", "sans-serif"]
+        if f: l["layout"]["text-font"] = ["Karte Bold" if "SemiBold" in f[0] else "Karte Medium", "sans-serif"]
     out[n] = web(s["layers"], n == "night")
 json.dump(out, open("stil.json", "w"), ensure_ascii=False, separators=(",", ":"))

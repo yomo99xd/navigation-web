@@ -70,7 +70,7 @@ const nadel = (id, n) => sign(id, 38, 48, (g, r) => {
   const f = n === 'ziel' ? ['#4cc3ff', '#1463b4'] : ['#ffc46b', '#e0812a'], v = g.createLinearGradient(0, 3, 0, 44); v.addColorStop(0, f[0]); v.addColorStop(1, f[1]);
   g.beginPath(); g.moveTo(19, 45); g.bezierCurveTo(15, 37, 4, 30, 4, 18); g.arc(19, 18, 15, Math.PI, 0); g.bezierCurveTo(34, 30, 23, 37, 19, 45); g.closePath();
   g.save(); g.shadowColor = '#000a'; g.shadowBlur = 3 * r; g.shadowOffsetY = 1 * r; g.fillStyle = v; g.fill(); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff';
-  if (n === 'ziel') { g.fillRect(12.5, 9, 2, 18); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) g.fillRect(14.5 + i * 3, 9 + j * 3.3, 3, 3.3); } else { g.font = '700 18px "Inter Bold",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 19, 18.8); }
+  if (n === 'ziel') { g.fillRect(12.5, 9, 2, 18); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) g.fillRect(14.5 + i * 3, 9 + j * 3.3, 3, 3.3); } else { g.font = '700 18px "Karte Bold",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 19, 18.8); }
 }, { k: 1.5 });
 map.on('styleimagemissing', ({ id }) => {
   if (map.hasImage(id)) return; if (id.startsWith('etappe-')) return nadel(id, id.slice(7));
@@ -83,7 +83,7 @@ const put = (id, d) => map.getSource(id)?.setData(d);
 map.on('style.load', () => { ready = true; shownSigns = ''; farFrom = -1; drawRoute(); drawSigns(); });
 const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
-Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Inter ${w}"`, 'Aäß'))).then(restyle, () => {});
+Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
 
 const NEAR = 15000, STEP = 5000;
 function drawRoute() {

@@ -1,11 +1,17 @@
-@font-face{font-family:"Inter Medium";src:url(inter-ext-500.woff2);font-weight:1 1000;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
-@font-face{font-family:"Inter Medium";src:url(inter-500.woff2);font-weight:1 1000;unicode-range:U+0-FF,U+2000-206F,U+20AC}
-@font-face{font-family:"Inter Bold";src:url(inter-ext-600.woff2);font-weight:1 1000;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
-@font-face{font-family:"Inter Bold";src:url(inter-600.woff2);font-weight:1 1000;unicode-range:U+0-FF,U+2000-206F,U+20AC}
+@font-face{font-family:"Google Sans";src:url(google-sans-ext-500.woff2);font-weight:1 549;font-display:swap;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Google Sans";src:url(google-sans-500.woff2);font-weight:1 549;font-display:swap;unicode-range:U+0-FF,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
+@font-face{font-family:"Google Sans";src:url(google-sans-ext-600.woff2);font-weight:550 649;font-display:swap;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Google Sans";src:url(google-sans-600.woff2);font-weight:550 649;font-display:swap;unicode-range:U+0-FF,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
+@font-face{font-family:"Google Sans";src:url(google-sans-ext-700.woff2);font-weight:650 1000;font-display:swap;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Google Sans";src:url(google-sans-700.woff2);font-weight:650 1000;font-display:swap;unicode-range:U+0-FF,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
+@font-face{font-family:"Karte Medium";src:url(google-sans-ext-500.woff2);font-weight:1 1000;font-display:swap;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Karte Medium";src:url(google-sans-500.woff2);font-weight:1 1000;font-display:swap;unicode-range:U+0-FF,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
+@font-face{font-family:"Karte Bold";src:url(google-sans-ext-600.woff2);font-weight:1 1000;font-display:swap;unicode-range:U+100-2BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Karte Bold";src:url(google-sans-600.woff2);font-weight:1 1000;font-display:swap;unicode-range:U+0-FF,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 :root{--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;touch-action:none;-webkit-user-select:none;user-select:none}
-body{color-scheme:dark;background:#0f141a;color:var(--ink);font:16px/1.35 -apple-system,"SF Pro Text","Inter Medium",system-ui,sans-serif;--pan:#0f141af7;--ink:#f4f5f6;--dim:#a9b2bd;--row:#ffffff14;--sheet:linear-gradient(170deg,#18304f,#0e1a2f 220px,#0b1424);--karte:#ffffff0d;--rand:#9fd4ff1f;--knopf:#ffffff17;--kante:#8fd6ff80;--kopf:#172e4c;--glas:linear-gradient(150deg,#16305af2,#0b1424f2);--glasrand:#58b6ef73;--top:linear-gradient(100deg,#0c1626f7,#15294af7 60%,#0e1a30f7)}
+body{color-scheme:dark;background:#0f141a;color:var(--ink);font:16px/1.35 "Google Sans",-apple-system,system-ui,sans-serif;--pan:#0f141af7;--ink:#f4f5f6;--dim:#a9b2bd;--row:#ffffff14;--sheet:linear-gradient(170deg,#18304f,#0e1a2f 220px,#0b1424);--karte:#ffffff0d;--rand:#9fd4ff1f;--knopf:#ffffff17;--kante:#8fd6ff80;--kopf:#172e4c;--glas:linear-gradient(150deg,#16305af2,#0b1424f2);--glasrand:#58b6ef73;--top:linear-gradient(100deg,#0c1626f7,#15294af7 60%,#0e1a30f7)}
 body.day{color-scheme:light;--pan:#fffffff5;--ink:#12161b;--dim:#59636e;--row:#0000000f;--sheet:linear-gradient(170deg,#f7fafd,#e9eef4 220px);--karte:#fff;--rand:#0f2a4a17;--knopf:#0f2a4a12;--kante:#fff;--kopf:#f5f8fb;--glas:linear-gradient(150deg,#fffffff7,#eef3f9f7);--glasrand:#0f2a4a1f;--top:#fff}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}[hidden]{display:none!important}
 button:focus-visible,input:focus-visible{outline:3px solid #48b0ff;outline-offset:-3px}

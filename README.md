@@ -17,4 +17,4 @@ Das sind Gemeinschaftsserver für geringe Nutzung. Für viele Nutzer gehören ei
 - `stil.json` Kartenstil, erzeugt mit `stil.py`
 - `test/fahrt.mjs` Probefahrt in Safaris Browserkern mit den echten Diensten
 
-Kartendaten © OpenStreetMap-Mitwirkende. MapLibre GL JS und die Schrift Inter liegen mit ihren Lizenzen in `lib`.
+Kartendaten © OpenStreetMap-Mitwirkende. MapLibre GL JS und die Schrift Google Sans (SIL Open Font License) liegen mit ihren Lizenzen in `lib`.
