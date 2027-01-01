@@ -13,6 +13,7 @@ Das sind Gemeinschaftsserver für geringe Nutzung. Für viele Nutzer gehören ei
 
 - `nav.js` Rechenkern, geprüft mit `node test/nav.test.mjs`
 - `weich.js` rundet Häuser, Straßen und Flächen, bevor die Karte sie zeichnet
+- `start.js` und `werkzeug/start.cjs`: Startanimation und ihre selbst gezeichnete Szene
 - `stil.json` Kartenstil, erzeugt mit `stil.py`
 - `test/fahrt.mjs` Probefahrt in Safaris Browserkern mit den echten Diensten
 

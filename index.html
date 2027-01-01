@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#0f141a">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Navigation">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="lib/maplibre-gl.css"><link rel="stylesheet" href="style.css"></head>
+<link rel="preload" as="image" href="start-wagen.webp"><link rel="stylesheet" href="lib/maplibre-gl.css"><link rel="stylesheet" href="style.css"></head>
 <body class="idle">
 <div id="map" aria-label="Karte"></div><div id="car" hidden></div><div id="halt"></div>
 <button id="turn" data-a="liste" aria-label="Nächste Abbiegungen zeigen"></button>
@@ -15,8 +15,6 @@
 <nav id="bar" aria-label="Funktionen"></nav>
 <div id="toast" class="p" role="status"></div>
 <section class="sheet" id="sheet" aria-live="polite"></section>
-<section id="start"><div><img src="top.png" alt="" width="83" height="180"><h1>Navigation</h1>
-<p>Tippe auf Starten und erlaube den Standort. Der Bildschirm bleibt an, solange die Seite offen ist.</p>
-<button id="los">Starten</button><p class="tip" id="tip">Tipp: Über Teilen und „Zum Home-Bildschirm“ öffnet sich die Karte im Vollbild.</p>
-<p class="tip">Dies ist eine Testversion. Gib dein Ziel vor der Fahrt ein und richte dich immer nach den Schildern und dem Verkehr.</p></div></section>
-<script src="lib/maplibre-gl.js"></script><script type="module" src="app.js"></script></body></html>
+<button id="los" aria-label="Navigation starten"><span class="szene"><img src="start-wagen.webp" alt="" class="wagen"><img src="start-scheinwerfer.webp" alt="" class="licht"><img src="start-innen.webp" alt="" class="innen"><img src="start-bahnen.webp" alt="" class="bahnen"></span>
+<span class="weiter">Tippe, um zu starten</span><span class="tip" id="tip">Über Teilen und „Zum Home-Bildschirm“ öffnet sich die Karte im Vollbild.</span><span class="tip">Testversion: Gib dein Ziel vor der Fahrt ein und richte dich immer nach Schildern und Verkehr.</span></button>
+<script src="start.js"></script><script src="lib/maplibre-gl.js"></script><script type="module" src="app.js"></script></body></html>

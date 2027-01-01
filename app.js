@@ -217,7 +217,7 @@ const locate = {
   } };
 let lock = null; // Bildschirm anlassen
 const awake = async () => { try { if (!document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen'); } catch { /* z. B. Stromsparmodus */ } };
-document.addEventListener('visibilitychange', () => { if (document.hidden || $('start').isConnected) return; awake(); if (!sim) locate.start(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden || !window.gestartet) return; awake(); if (!sim) locate.start(); });
 
 // ---------- Sprache ----------
 let german = null; const speech = window.speechSynthesis;
@@ -353,8 +353,8 @@ B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('day', !night());
-if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('tip').remove();
-// Standort, Sprache und wacher Bildschirm sind auf dem iPhone erst nach einem Fingertipp erlaubt.
-$('los').addEventListener('click', () => { if (speech) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speech.speak(u); } $('start').remove(); locate.start(); awake(); });
+// Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
+const begonnen = () => { locate.start(); awake(); };
+if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

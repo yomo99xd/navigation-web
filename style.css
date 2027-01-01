@@ -37,9 +37,8 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .tog{width:52px;height:44px;display:grid;align-items:center}.tog i{display:block;width:52px;height:31px;border-radius:16px;background:#7a828c;position:relative;transition:.2s}.tog i::after{content:"";position:absolute;width:27px;height:27px;border-radius:50%;background:#fff;left:2px;top:2px;transition:.2s}.tog[aria-checked=true] i{background:#1f8fe5}.tog[aria-checked=true] i::after{left:23px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:9px 14px;min-height:56px;border-radius:12px;background:var(--row);margin-top:8px}.row small{display:block;color:var(--dim);font-size:14px}.row[aria-pressed=true]{background:#1f9dff47}.row>span:last-child:not(:first-child){white-space:nowrap}
 #q{width:100%;font-size:17px;padding:13px;border-radius:12px;border:1px solid #8886;background:var(--row);color:inherit;-webkit-user-select:text;user-select:text;-webkit-appearance:none}
-.go{display:flex;gap:10px;margin-top:12px}.go button,#los{flex:1;min-height:52px;border-radius:14px;background:#1878c9;color:#fff;font-weight:700;font-size:17px}.go .alt{background:var(--row);color:#46a9ff;font-weight:600}.day .go .alt{color:#0a66c2}
+.go{display:flex;gap:10px;margin-top:12px}.go button{flex:1;min-height:52px;border-radius:14px;background:#1878c9;color:#fff;font-weight:700;font-size:17px}.go .alt{background:var(--row);color:#46a9ff;font-weight:600}.day .go .alt{color:#0a66c2}
 .note{font-size:14px;color:var(--dim);margin:12px 0 0}.note a{color:inherit}
-#start{position:absolute;inset:0;background:#0f141ae0;color:#f4f5f6;display:grid;place-items:center;padding:calc(20px + var(--t)) 28px calc(20px + var(--b));overflow:auto;touch-action:pan-y}#start>div{max-width:360px;text-align:center}#start h1{font-size:34px;margin:14px 0 6px}#start p{margin:0 0 20px;line-height:1.45}#los{width:100%}#start .tip{margin:16px 0 0;font-size:14px;color:#a9b2bd}
 .maplibregl-ctrl-bottom-left{bottom:calc(4px + var(--b));left:calc(4px + var(--l));transition:bottom .3s}body:not(.idle) .maplibregl-ctrl-bottom-left{bottom:calc(98px + var(--b))}.maplibregl-ctrl-attrib.maplibregl-compact{max-width:calc(100vw - 100px);background:var(--pan);color:var(--dim);font-size:11px}.maplibregl-ctrl-attrib a{color:inherit!important}body:not(.day) .maplibregl-ctrl-attrib-button{filter:invert(1);background-color:transparent!important}
 /* Suche füllt den Bildschirm, damit das Eingabefeld über der Tastatur bleibt */
 .sheet:has(#q){height:calc(100% - var(--t) - 12px);max-height:none}
@@ -51,3 +50,19 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #halt{position:absolute;width:96px;height:96px;margin:-48px;border-radius:50%;pointer-events:none;opacity:0}
 #halt.on{border:4px solid #46a9ff;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;animation:halt 1.7s .3s linear both}
 @keyframes halt{0%{opacity:0;transform:scale(.45)}10%{opacity:1}100%{opacity:1;transform:scale(1)}}
+
+/* Startanimation: Das Auto taucht aus dem Dunkeln auf, dann flackert das Licht an und bleibt. */
+#los{position:fixed;inset:0;z-index:20;width:100%;height:100%;border:0;border-radius:0;background:#04060a;color:#f4f5f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(16px + var(--t)) 24px calc(20px + var(--b));overflow:hidden;font-weight:500;transition:opacity .4s}
+#los.weg{opacity:0;pointer-events:none}
+.szene{position:relative;flex:none;width:min(114vw,118vh,900px);aspect-ratio:760/700;margin:0 -30vw}.szene img{position:absolute;inset:0;width:100%;height:100%;opacity:0;will-change:opacity;pointer-events:none;-webkit-user-drag:none}
+.weiter{font-size:19px;font-weight:600;opacity:0}#los .tip{font-size:13px;line-height:1.4;color:#98a2af;max-width:330px;opacity:0}
+.an .szene{animation:heran 5s cubic-bezier(.2,.6,.3,1) both}.an .wagen{animation:auf 4.2s .3s linear both}.an .licht{animation:flacker 2.2s 4.3s linear both}.an .innen{animation:innen 2.2s 4.45s linear both}.an .bahnen{animation:bahnen 1.5s 6.4s ease-out both}
+.an .weiter{animation:da .6s 6.9s both,puls 2.4s 7.8s ease-in-out infinite}.an .tip{animation:da .8s 7.2s both}
+@keyframes heran{from{transform:scale(1.08)}}
+@keyframes auf{0%{opacity:0}30%{opacity:.07}55%{opacity:.22}78%{opacity:.55}100%{opacity:1}}
+@keyframes flacker{0%{opacity:0}3%,6%{opacity:.75}8%,20%{opacity:.04}22%,25%{opacity:.5}27%,31%{opacity:.1}33%,40%{opacity:.9}42%,55%{opacity:0}57%,61%{opacity:.7}64%{opacity:.25}69%{opacity:1}76%{opacity:.72}84%,100%{opacity:1}}
+@keyframes innen{0%,12%{opacity:0}14%,17%{opacity:.5}19%,34%{opacity:0}36%,42%{opacity:.8}44%,58%{opacity:.08}60%,64%{opacity:.6}67%{opacity:.2}72%{opacity:.95}79%{opacity:.6}88%,100%{opacity:1}}
+@keyframes bahnen{from{opacity:0;clip-path:inset(0 0 100% 0)}40%{opacity:.9}to{opacity:.9;clip-path:inset(0)}}
+@keyframes da{to{opacity:1}}@keyframes puls{50%{opacity:.45}}
+@media(orientation:landscape) and (max-height:540px){.szene{width:min(78vh,60vw)}#los{gap:4px}}
+@media(prefers-reduced-motion:reduce){.an .szene img,.an .weiter,.an .tip{animation:none;opacity:1}.an .szene{animation:none}}
