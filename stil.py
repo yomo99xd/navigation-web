@@ -45,11 +45,10 @@ def web(layers, night):
             p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
         if i == "haus-3d":
             # Weicher Schatten am Boden, darüber das Haus in drei Lagen: Die oberen sind schmaler und heller, das ergibt eine runde Dachkante.
-            for n, w, blur, a, off in (("schatten-weit", 9, 8, .30, 2.5), ("schatten-nah", 4.5, 4, .34, 1)):
-                m = lambda x: ["interpolate", ["exponential", 2], ["zoom"], 15, round(x * .68, 2), 19, round(x * 10.9, 2)]
-                res.append({"id": n, "type": "line", "source": "map", "source-layer": "building", "minzoom": 15, "layout": {"line-join": "round"},
-                            "paint": {"line-color": "#0c1420" if night else "#8d8775", "line-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, a], "line-width": m(w), "line-blur": m(blur),
-                                      "line-translate": ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [.68 * off, .5 * off]], 19, ["literal", [10.9 * off, 8 * off]]], "line-translate-anchor": "viewport"}})
+            for n in (3, 2, 1):
+                res.append({"id": f"schatten{n}", "type": "fill", "source": "map", "source-layer": f"schatten{n}", "minzoom": 15,
+                            "paint": {"fill-color": "#0a111c" if night else "#7d7768", "fill-antialias": False, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, .2 if night else .13],
+                                      "fill-translate": ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [1, .7]], 19, ["literal", [16, 11]]], "fill-translate-anchor": "viewport"}})
             h = ["coalesce", ["get", "render_height"], 6]; cut = ["min", 1.5, ["*", .25, h]]; grow = lambda v: ["interpolate", ["linear"], ["zoom"], 14, 0, 15, v]
             low = ["coalesce", ["get", "render_min_height"], 0]
             col = (("#44546f", "#50638a"), ("#4a5b78", "#566a92"), ("#50627f", "#5c719a")) if night else (("#dcd8cf", "#cfcbc1"), ("#e4e0d8", "#d8d4cb"), ("#ebe8e1", "#e0dcd4"))

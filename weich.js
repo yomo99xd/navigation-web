@@ -91,6 +91,9 @@
       // Zwei schmalere Lagen oben lassen die Dachkante rund wirken.
       const top = d => e => { if (e.type !== 3) return null; const big = e.round.filter(r => Math.abs(area(r)) > 30 * unit * unit); return big.length && area(e.round[0]) > 30 * unit * unit ? big.map(r => inset(r, d * unit)) : null; };
       write('dach1', top(.45)); write('dach2', top(1.2));
+      // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
+      for (const e of list) if (e.type === 3) e.rough = e.parts.map(r => soft(r, true, 4 * unit, () => 1.5 * unit, .5, 1));
+      for (const [n, d] of [['schatten1', .6], ['schatten2', 1.8], ['schatten3', 3.2]]) write(n, e => e.type === 3 && Math.abs(area(e.rough[0])) > 12 * unit * unit ? e.rough.map(r => inset(r, -d * unit)) : null);
     } else if (name === 'transportation') {
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
       const ends = new Map(), add = v => { const k = key(v[0], v[1]); ends.set(k, (ends.get(k) ?? 0) + 1); }; for (const e of list) if (e.type === 2) for (const r of e.parts) { add(r[0]); add(r.at(-1)); }

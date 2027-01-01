@@ -88,7 +88,7 @@ function drawSigns() {
   const m = nextMan(), key = [nav(), S.d3, m?.along, signals.length].join('|');
   if (key === shownSigns) return; shownSigns = key;
   const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  for (const l of ['haus-3d', 'dach1', 'dach2']) show(l, S.d3); show('haus', !S.d3);
+  for (const l of ['haus-3d', 'dach1', 'dach2', 'schatten1', 'schatten2', 'schatten3']) show(l, S.d3); show('haus', !S.d3);
   put('manoever', m && m.kind !== 'ziel' ? arrowAt(m.along) : empty);
   put('ampeln', nav() ? dots(signals) : empty);
 }
