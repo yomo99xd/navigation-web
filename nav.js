@@ -118,7 +118,7 @@ function parseTrip(trip) {
 export function parseRoad(r, length) {
   const p = decode(r.shape), c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + dist(p[i - 1], p[i]));
   if (Math.abs(c.at(-1) - length) >= Math.max(50, length * .01)) return [];
-  return r.edges.filter(e => c[e.end_shape_index] > c[e.begin_shape_index]).map(e => ({ from: c[e.begin_shape_index], to: c[e.end_shape_index], limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, name: e.names?.[0] ?? '' }));
+  return r.edges.filter(e => c[e.end_shape_index] > c[e.begin_shape_index]).map(e => ({ from: c[e.begin_shape_index], to: c[e.end_shape_index], limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, name: e.names?.[0] ?? '', klasse: e.road_class ?? '' }));
 }
 export const sectionAt = (s, d) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m].to <= d) lo = m + 1; else hi = m; } return s[lo]?.from <= d ? s[lo] : null; };
 
@@ -173,14 +173,24 @@ export class Heading {
   }
 }
 
-/** Kameraabstand in Metern: schneller heißt weiter weg, vor einer Abbiegung geht es näher ran. */
-export function autoZoom(v, toTurn) {
-  const h = Math.max(0, v * 3.6), S = [[0, 550], [30, 700], [50, 950], [80, 1600], [130, 3000], [200, 4200]]; let c = 4200;
-  for (let i = 1; i < S.length; i++) if (h <= S[i][0]) { c = S[i - 1][1] + (S[i][1] - S[i - 1][1]) * (h - S[i - 1][0]) / (S[i][0] - S[i - 1][0]); break; }
-  if (toTurn == null) return c;
-  const near = Math.min(c, 480 + h * 2.2), a = Math.max(200, v * 14), b = Math.max(60, v * 4);
-  if (toTurn >= a) return c; if (toTurn <= b) return near;
-  const t = (toTurn - b) / (a - b); return near + (c - near) * t * t * (3 - 2 * t);
+const zwischen = (S, x) => { for (let i = 1; i < S.length; i++) if (x <= S[i][0]) return S[i - 1][1] + (S[i][1] - S[i - 1][1]) * Math.max(0, x - S[i - 1][0]) / (S[i][0] - S[i - 1][0]); return S.at(-1)[1]; };
+/** Angenehmer Kameraabstand für eine Straße: im Ort nah, auf der Landstraße weiter, auf der Autobahn am weitesten. null = unbekannt.
+    ort sagt, ob die Stelle laut Karte bebaut ist. */
+export function weite(limit, klasse, ort = null) {
+  const w = limit && zwischen([[30, 600], [50, 800], [70, 1300], [100, 2100], [130, 3400]], limit);
+  if (klasse === 'motorway') return Math.max(2500, w ?? 3400); if (w) return w;
+  if (/^(residential|service|service_other|living_street)$/.test(klasse ?? '') || klasse === 'minor' && ort) return 600;
+  return ort == null ? null : ort ? 800 : 2100;
+}
+/** Kameraabstand in Metern. Das Tempo verschiebt ihn nur wenig, damit das Bild an Ampeln und im Stau ruhig bleibt.
+    Zur nächsten Abbiegung rückt die Karte so heran, dass die Stelle immer gut im Bild liegt und groß genug ist. */
+export function autoZoom(v, toTurn, basis = null) {
+  const s = zwischen([[0, 550], [30, 700], [50, 950], [80, 1600], [130, 3000], [200, 4200]], v * 3.6), c = basis == null ? s : Math.max(basis * .75, Math.min(basis * 1.1, s));
+  return toTurn == null ? c : Math.min(c, Math.max(330 + c * .12, toTurn * 3.6));
+}
+/** Entfernung bis zur nächsten Stelle, an der genaues Hinsehen hilft. Geradeaus und Einfädeln zählen nicht. Kurz nach dem Abbiegen bleibt die Karte noch nah. */
+export function bisAbbiegung(man, along) {
+  const m = man.find(m => m.along > along - 30 && m.kind !== 'gerade' && m.kind !== 'einfaedeln'); return m ? Math.max(0, m.along - along) : null;
 }
 
 /** Ampeln: Abfrage für einen Abschnitt und eine Ampel je Kreuzung. */

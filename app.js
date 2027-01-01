@@ -246,6 +246,21 @@ const fahrerY = () => Math.min(innerHeight * (S.d3 ? .71 : .67), innerHeight - u
 // Ruckelt ein Gerät mit geglätteten Kanten, startet die Karte beim nächsten Mal ohne sie.
 const takt = [];
 function messen(dt) { if (dt > .2 || takt.length >= 400) return; takt.push(dt); if (takt.length === 400 && takt.sort((a, b) => a - b)[200] > 1 / 24) store.set('grob', 1); }
+// Auto-Zoom: Auf der Route sagen Tempolimit und Straßenart, wie weit der Blick reichen soll, sonst die Karte an der Stelle des Fahrers.
+let umZeit = 0, umAlt = '', um = { klasse: '', ort: null };
+function umgebung(now) {
+  if (!ready) return;
+  if (now - umZeit < 1500) return; umZeit = now; const ids = ['ort', 'road-major', 'road-primary', 'road-medium', 'road-minor', 'strasse', 'strasse-bruecke'].filter(l => map.getLayer(l));
+  if (!map.isSourceLoaded('map')) return; if (!ids.includes('ort')) { um = { klasse: '', ort: null }; return; }
+  const q = map.project(place.c), f = map.queryRenderedFeatures([[q.x - 7, q.y - 7], [q.x + 7, q.y + 7]], { layers: ids }); if (q.x < 0 || q.y < 0 || q.x > innerWidth || q.y > innerHeight) return;
+  const da = k => f.some(x => x.sourceLayer === 'transportation' && x.properties.class === k), neu = { klasse: da('motorway') ? 'motorway' : da('minor') && !f.some(x => /^(trunk|primary|secondary|tertiary)$/.test(x.properties.class)) ? 'minor' : '', ort: f.some(x => x.sourceLayer === 'landuse') }, key = neu.klasse + neu.ort;
+  if (key === umAlt) um = neu; umAlt = key; // erst zwei gleiche Messungen zählen
+}
+function strassenweite(now) {
+  umgebung(now); if (!route || !prog?.near || place.along == null) return N.weite(null, um.klasse, um.ort);
+  // Ein Blick voraus: Vor dem Ortsschild rückt die Karte schon etwas heran.
+  const w = [0, me.v * 5].map(d => { const a = N.sectionAt(road, place.along + d); return a ? N.weite(a.limit, a.klasse, um.ort) : N.weite(null, um.klasse, um.ort); }).filter(x => x != null); return w.length ? Math.min(...w) : null;
+}
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); if (map.isMoving() || route) messen(dt); before = now; if (!me || document.hidden) return;
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
@@ -260,7 +275,8 @@ function frame(now) {
     place.c = jump ? want : [0, 1].map(i => place.c[i] + (want[i] - place.c[i]) * ease); place.h = jump ? heading.h ?? 0 : N.norm(place.h + N.delta(place.h, heading.h ?? 0) * (1 - Math.exp(-dt * 3.2)));
   }
   if (menueAn) { drawn = ''; if (now - tick > 330) { tick = now; hud(); menueZeigen(); musik(); } return; }
-  const want = S.auto ? N.autoZoom(me.v, route && prog ? Math.max(0, (nextMan()?.along ?? Infinity) - place.along) : null) : fixed; cam += (want - cam) * (1 - Math.exp(-dt * 1.3));
+  const want = S.auto ? N.autoZoom(me.v, route && prog && place.along != null ? N.bisAbbiegung(route.man, place.along) : null, strassenweite(now)) : fixed;
+  cam += (want - cam) * (1 - Math.exp(-dt * (S.auto && want > cam ? .5 : 1))); // zügig heran, gemächlich zurück
   if (free && now > free && now > held) follow();
   // Nur gezoomt: Die Karte folgt weiter dem Auto, aber mit dem gewählten Zoom.
   const own = free && !moved && !options;
@@ -402,7 +418,7 @@ function begin(r, simulate) {
   options = null; back = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
   begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
-    nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain')).then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
+    nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.road_class', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain')).then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
 }
 /** Der Dienst ist manchmal kurz überlastet. Ohne zweiten Versuch fehlte das Tempolimit die ganze Fahrt. */
 const nochmal = async (f, n = 3) => { for (let i = 1; ; i++) try { return await f(); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 4000 * i)); } };
