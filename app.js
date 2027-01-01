@@ -228,9 +228,10 @@ const place = { c: null, h: 0, along: null }; // gezeigte Stelle, läuft zwische
 let drawn = '', before = 0, tick = 0;
 function drawCar(x, y, turnBy) {
   const el = $('car'), s = Math.min(1, Math.max(.5, 1 - .17 * Math.log2(mpp() / 1.3))) * Math.min(1, Math.max(.6, innerHeight / 620));
-  el.hidden = false; if (immersiv()) $('strasse').style.transform = `translate(${x}px,${y + 44 * s + 6}px) translateX(-50%)`;
+  el.hidden = false; if (immersiv()) $('strasse').style.transform = `translate(${x}px,${y + 44 * s * (nav() ? 1.18 : 1) + 6}px) translateX(-50%)`;
   // Pfeil im leuchtenden Ring, im schrägen Blick liegt er flach auf der Straße.
-  const z = Math.max(.78, s); el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`;
+  const z = Math.max(.78, s) * (nav() ? 1.18 : 1); // in der Fahrt etwas größer
+  el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`;
 }
 let under = 90; // Höhe der beiden Leisten unten
 // Lichtpunkte laufen auf der Route voraus und zeigen, wohin es geht.
