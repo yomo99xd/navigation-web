@@ -37,13 +37,13 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #mitte{left:calc(10px + var(--l));bottom:calc(var(--u,80px) + 10px);width:auto;height:42px;border-radius:21px;font-size:15px;padding:0 18px 0 14px;gap:10px;grid-auto-flow:column;display:none}#mitte svg{width:20px;height:20px;fill:currentColor}.hand #mitte{display:grid}.hand #str,.hand .maplibregl-ctrl-attrib{visibility:hidden}
 /* Fahrer: weißer Pfeil im Ring */
 #car.pf{width:0;height:0}#car:not(.pf)>*{display:none}#car>*{position:absolute}
-#car svg{width:46px;height:46px;left:-23px;top:-24px;stroke:none;fill:#fff;filter:drop-shadow(0 2px 3px #04152c99)}
-.ring{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;border:3.5px solid #c9f3ff;background:radial-gradient(#2f9fe6f0,#1a69bce0 62%,#3fa9e0d0);box-shadow:0 0 16px #5ad1f4b3,inset 0 0 12px #bff0ff80}
-.puls{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;background:#5ad1f4;opacity:0}.leben .puls{animation:puls-ring 2.8s ease-out infinite}@keyframes puls-ring{0%{opacity:.45;transform:scale(.9)}80%,100%{opacity:0;transform:scale(1.9)}}
+#car svg{width:46px;height:46px;left:-23px;top:-24px;stroke:none;fill:#2b95ff;filter:drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #ffffffc0) drop-shadow(0 2px 3px #04152cb0)}
+.ring{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;border:3.5px solid #2b95ff;box-shadow:0 0 12px #2b95ff99,inset 0 0 8px #2b95ff66}
+.puls{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;background:radial-gradient(#2b95ff00 45%,#2b95ff);opacity:0}.leben .puls{animation:puls-ring 2.8s ease-out infinite}@keyframes puls-ring{0%{opacity:.45;transform:scale(.9)}80%,100%{opacity:0;transform:scale(1.9)}}
 .funke{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:radial-gradient(#fff 22%,#c9f6ffcc 42%,#8fe6ff00 72%);opacity:0;pointer-events:none;will-change:transform,opacity}
-#car svg .kante{fill:none}
-.rot #car svg{fill:#c4121d;filter:drop-shadow(0 0 1px #3a0005) drop-shadow(0 2px 3px #2a0004a0)}.rot #car svg .kante{fill:#8a0610}
-.rot .ring{border-color:#e3303c;background:radial-gradient(#fff 30%,#ffe9eaf2 62%,#ffc4c8e6);box-shadow:0 0 16px #ff3b47b3,inset 0 0 10px #ff6a7480}.rot .puls{background:#ff3b47}
+#car svg .kante{fill:#0a5fd0}
+.rot #car svg{fill:#c4121d;filter:drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #ffffffc0) drop-shadow(0 2px 3px #2a0004b0)}.rot #car svg .kante{fill:#8a0610}
+.rot .ring{border-color:#e3303c;box-shadow:0 0 12px #ff3b4799,inset 0 0 8px #ff3b4766}.rot .puls{background:radial-gradient(#ff3b4700 45%,#ff3b47)}
 .rot .funke{background:radial-gradient(#fff 22%,#ffe1e3cc 42%,#ff8d9500 72%)}.rot #weg{background:linear-gradient(90deg,#e3303c00,#ff4b57)}.rot #str{background:#4a0d14e8;box-shadow:inset 0 0 0 1px #ff7d8680}
 .farben button{display:flex;align-items:center;gap:7px}.farben i{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 1.5px #fffc}.f0{background:#5ad1f4}.f1{background:#c4121d}
 /* Kleines Feld an der angetippten Stelle */
