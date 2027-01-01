@@ -1,22 +1,13 @@
-name: Test
-on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
-  workflow_dispatch:
-permissions: { contents: write } # nur für die Zweige bilder-*
-concurrency: { group: test, cancel-in-progress: true }
+name: Ladedaten ansehen
+on: { push: { branches: [ladedaten] } }
+permissions: { contents: write }
 jobs:
-  fahrt:
+  holen:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv] } }
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - run: node test/nav.test.mjs
-      - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
-      - run: node test/${{ matrix.test }}.mjs
-      - name: Bilder ablegen
-        if: always()
-        run: |
-          cd bilder && git init -q -b bilder-${{ matrix.test }} && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Bilder zu $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder-${{ matrix.test }}
+      - run: |
+          curl -sSL -A Mozilla/5.0 -o r.csv "https://data.bundesnetzagentur.de/Bundesnetzagentur/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/Ladesaeulenregister_BNetzA_2026-12-08.csv"
+          ls -l r.csv; file r.csv; mkdir bilder; gzip -9 -c r.csv > bilder/r.csv.gz; ls -l bilder; head -c 3000 r.csv
+          cd bilder && git init -q -b bilder-laden && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm Register
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bilder-laden
