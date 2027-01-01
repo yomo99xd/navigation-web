@@ -48,7 +48,7 @@ function style() {
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: true }, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') }, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });

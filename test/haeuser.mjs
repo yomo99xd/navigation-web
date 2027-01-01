@@ -7,7 +7,7 @@ fs.mkdirSync('bilder', { recursive: true }); const b = await webkit.launch(), OR
 await Promise.all(Object.entries(ORTE).map(async ([name, [longitude, latitude]]) => {
   const c = await b.newContext({ ...devices['iPhone 15'], locale: 'de-DE', geolocation: { longitude, latitude, accuracy: 8 }, permissions: ['geolocation'] }), p = await c.newPage(); { const tap = p.tap.bind(p); p.tap = async (...a) => { await p.evaluate(() => window.wecken?.()).catch(() => {}); return tap(...a); }; } p.on('pageerror', e => { fehler = 1; console.log('FEHLER ' + e.message); });
   const raus = n => p.evaluate(async n => { const e = document.querySelector('.maplibregl-canvas'); for (let i = 0; i < n; i++) { e.dispatchEvent(new WheelEvent('wheel', { deltaY: 60, clientX: 196, clientY: 330, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 60)); } }, n);
-  await p.goto('http://localhost:8081/'); await p.tap('#los'); await p.waitForTimeout(1500); await p.tap('[data-a=navi]'); await p.waitForTimeout(9000); await p.screenshot({ path: `bilder/h-${name}-1.png` });
+  await p.goto('http://localhost:8081/?grob'); await p.tap('#los'); await p.waitForTimeout(1500); await p.tap('[data-a=navi]'); await p.waitForTimeout(9000); await p.screenshot({ path: `bilder/h-${name}-1.png` });
   for (const [i, n] of [[2, 10], [3, 12], [4, 14]]) { await raus(n); await p.waitForTimeout(6500); await p.screenshot({ path: `bilder/h-${name}-${i}.png` }); }
   if (name === 'vorort') { await p.tap('[data-a=zahn]'); await p.tap('[data-k=look][data-v=day]'); await p.tap('#sheet [data-a=zu]'); await p.tap('#mitte').catch(() => {}); await p.waitForTimeout(6000); await raus(10); await p.waitForTimeout(6000); await p.screenshot({ path: 'bilder/h-tag.png' }); }
 }));

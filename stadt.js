@@ -36,7 +36,7 @@ const BRUECKE = 15.3; // ab hier stehen Brücken räumlich über der Straße
 export function ebenen(basis, nacht, raum) {
   const c = { ...PALETTE[nacht ? 'nacht' : 'tag'], ...raum ? {} : FLACH[nacht ? 'nacht' : 'tag'] }, L = [], nimm = id => structuredClone(basis.find(l => l.id === id));
   const karte = (id, type, lay, paint, o = {}) => L.push({ id, type, source: 'map', 'source-layer': lay, paint, ...o });
-  L.push({ id: 'land', type: 'background', paint: { 'background-color': c.land } });
+  L.push({ id: 'land', type: 'background', paint: { 'background-color': ['interpolate', ['linear'], ['zoom'], 14.4, c.land, 15.6, c.grund] } /* nah der ruhige Grundton, weit weg grünlich */ });
   karte('ort', 'fill', 'landuse', { 'fill-color': c.grund }, { filter: hat('residential', 'industrial', 'railway', 'commercial', 'retail') });
   const je = f => ['match', ['get', 'ton'], ...f.slice(1).flatMap((x, i) => [i + 1, x]), f[0]];
   karte('field', 'fill', 'landcover', { 'fill-color': c.wiese }, { filter: hat('grass', 'farmland') });

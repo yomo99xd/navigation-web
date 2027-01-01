@@ -107,7 +107,7 @@ def web(layers, night):
             l["minzoom"] = 17.2
         if i == "land":
             # Offenes Land ist ein Hauch grüner als die Stadt. So liegen Höfe zwischen Feldern weich im Bild, Orte heben sich ab.
-            p["background-color"] = "#31504b" if night else "#eceadb"; res.append(l)
+            p["background-color"] = ["interpolate", ["linear"], ["zoom"], 14.4, "#31504b", 15.6, "#2e3b50"] if night else ["interpolate", ["linear"], ["zoom"], 14.4, "#eceadb", 15.6, "#f2f0ea"]; res.append(l)
             res.append({"id": "ort", "type": "fill", "source": "map", "source-layer": "landuse", "filter": ["match", ["get", "class"], ["residential", "industrial", "railway", "commercial", "retail"], True, False], "paint": {"fill-color": "#2e3b50" if night else "#f1eee8"}})
             continue
         res.append(l)

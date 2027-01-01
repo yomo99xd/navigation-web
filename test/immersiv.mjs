@@ -10,7 +10,7 @@ await Promise.all(Object.entries(WEGE).map(async ([name, [von, nach, pausen]]) =
   p.on('pageerror', e => log.push(`FEHLER ${name} ${e.stack}`)); p.on('console', m => m.type() === 'error' && log.push(`${name} ${m.text().slice(0, 220)}`));
   await p.addInitScript(nach => { localStorage.setItem('nav-set', JSON.stringify({ bau: 1, musik: 0 })); localStorage.setItem('nav-pfeil', '1'); localStorage.setItem('nav-schraeg', '1'); localStorage.setItem('nav-fav', JSON.stringify({ Zuhause: { name: 'Testziel', detail: '', c: nach } })); }, nach);
   try {
-    await p.goto('http://localhost:8082/'); await p.tap('#los'); await p.waitForTimeout(3500); await p.tap('[data-a=navi]'); await p.waitForTimeout(8000); await shot('0');
+    await p.goto('http://localhost:8082/?grob'); await p.tap('#los'); await p.waitForTimeout(3500); await p.tap('[data-a=navi]'); await p.waitForTimeout(8000); await shot('0');
     await p.tap('#heim'); await p.waitForTimeout(600); await p.tap('#heimweg'); await p.waitForSelector('[data-a=probe]', { timeout: 30000 }); await p.waitForTimeout(1500); await p.tap('[data-a=probe]');
     let i = 1; for (const s of pausen) { await p.waitForTimeout(s * 1000); await shot(i++); }
     await p.waitForTimeout(10500); await shot('ruhe'); await p.evaluate(() => window.wecken()); await p.waitForTimeout(700); await shot('wach');
