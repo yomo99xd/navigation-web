@@ -12,7 +12,7 @@ const suche = async t => { await p.waitForSelector('#q'); await p.fill('#q', t);
 try {
   await auf(); pruefe('Erster Start fragt nicht', !(await frage()), 'keine Abfrage');
   await klick('[data-a=menuesuche]'); await suche(ziel);
-  for (const t of stopps) { await klick('#sheet [data-a=plan]'); await wait(400); await klick('#sheet [data-a=adresse]'); await suche(t); }
+  for (const t of stopps) { await klick('#sheet [data-a=plan]'); await wait(400); if (!await p.$('#sheet [data-a=adresse]')) { await klick('#sheet [data-a=mehr]'); await wait(300); } await klick('#sheet [data-a=adresse]'); await suche(t); }
   const plan = await lager('entwurf'), namen = l => l.map(x => x.name).join(' > '); pruefe('Entwurf', plan.stopps.length === 5, namen([...plan.stopps, plan.ziel]));
   await auf(); await shot('abfrage'); pruefe('Abfrage nach Absturz beim Planen', /letzte Route öffnen/.test(await frage()) && /5 Zwischenstopps/.test(await frage()), (await frage()).replace(/\n+/g, ' | '));
   await klick('#nochmal [data-a=letzte]'); await p.waitForSelector('#sheet [data-a=los]', { timeout: 60000 }); await wait(2500); await shot('zurueck'); const neu = await lager('entwurf'); pruefe('Reihenfolge', namen(neu.stopps) === namen(plan.stopps) && neu.ziel.name === plan.ziel.name, namen([...neu.stopps, neu.ziel]));
