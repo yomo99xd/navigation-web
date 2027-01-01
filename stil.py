@@ -33,6 +33,13 @@ def web(layers, night):
             if i in ("road-primary", "road-major"): p["line-color"] = "#7288a1"
         if i == "path": p["line-width"] = stops(14.5, .6, 17, 2, 20, 8)
         if i in ("route", "route-alternatives"): p["line-width"] = stops(*ROUTE)
+        # Symbole wachsen beim Heranzoomen mit.
+        grow = lambda *v: ["interpolate", ["linear"], ["zoom"], *v]
+        if i == "poi":
+            o.update({"icon-size": grow(14, .85, 15, .95, 16, 1.1, 17, 1.45, 18, 1.9, 19, 2.4), "icon-padding": 4, "text-size": grow(14, 12, 16, 13.5, 17, 15, 18, 17, 19, 19),
+                      "text-radial-offset": grow(14, 1.15, 16, 1.28, 17, 1.46, 18, 1.7, 19, 1.85)})
+        if i == "ampeln": o["icon-size"] = grow(14, .72, 16, 1, 17, 1.2, 18, 1.5, 19, 1.85)
+        if i in ("schild-a", "schild-b"): o["text-size"] = grow(14, 12, 16, 13, 17, 15, 18, 18, 19, 21)
         if i == "route-casing":
             p["line-width"] = stops(*(x if k % 2 == 0 else x + 2.5 for k, x in enumerate(ROUTE)))
             p["line-color"] = "#1b3f8f" if night else p["line-color"]

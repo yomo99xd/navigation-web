@@ -44,18 +44,27 @@ map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-lef
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
 
-const sign = (id, w, h, draw, o = {}) => { const c = document.createElement('canvas'); c.width = w * 3; c.height = h * 3; const g = c.getContext('2d'); g.scale(3, 3); draw(g); map.addImage(id, g.getImageData(0, 0, w * 3, h * 3), { pixelRatio: 3, ...o }); };
+const sign = (id, w, h, draw, { k = 1, ...o } = {}) => { const r = 3 * k, c = document.createElement('canvas'); c.width = w * r; c.height = h * r; const g = c.getContext('2d'); g.scale(r, r); draw(g, r); map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: r, ...o }); };
+const mix = (f, to, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(f.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('');
+// Ortssymbol als flacher Knopf: sanfter Verlauf, Lichtkante oben, weicher Schatten. Feiner gezeichnet als gezeigt, damit es groß scharf bleibt.
+const knopf = (f, path) => (g, r) => {
+  const ring = (y, d) => { g.beginPath(); g.arc(16, y, d, 0, 7); }, fall = (c0, c1, c2) => { const v = g.createLinearGradient(0, 4, 0, 26); v.addColorStop(0, c0); v.addColorStop(.5, c1); v.addColorStop(1, c2); return v; };
+  g.save(); g.shadowColor = '#000a'; g.shadowBlur = 3.6 * r; g.shadowOffsetY = 1.7 * r; ring(15, 11.5); g.fillStyle = mix(f, 0, .42); g.fill(); g.restore();
+  ring(14.6, 11.2); g.fillStyle = fall(mix(f, 255, .28), f, mix(f, 0, .2)); g.fill();
+  ring(14.6, 10.8); g.strokeStyle = fall('#ffffffb0', '#ffffff20', '#ffffff00'); g.lineWidth = .8; g.stroke();
+  g.translate(9, 7.6); g.scale(14 / 24, 14 / 24); const p = new Path2D(path); g.save(); g.translate(0, 1.1); g.fillStyle = '#ffffff55'; g.fill(p, 'evenodd'); g.restore(); g.fillStyle = '#1b1d22'; g.fill(p, 'evenodd');
+};
 const rr = (g, i, r, f, w, h) => { g.fillStyle = f; g.beginPath(); g.roundRect(i, i, w - 2 * i, h - 2 * i, r); g.fill(); };
-const tafel = (f, e) => id => sign(id, 24, 20, g => { rr(g, .75, 4.5, f, 24, 20); g.strokeStyle = e; g.stroke(); }, { stretchX: [[18, 54]], stretchY: [[9, 51]], content: [18, 9, 54, 51] });
+const tafel = (f, e) => id => sign(id, 24, 20, g => { rr(g, .75, 4.5, f, 24, 20); g.strokeStyle = e; g.stroke(); }, { k: 2, stretchX: [[36, 108]], stretchY: [[18, 102]], content: [36, 18, 108, 102] });
 const SIGN = {
-  ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }),
+  ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }, { k: 2 }),
   spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#1b3f8f'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
   'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
 map.on('styleimagemissing', ({ id }) => {
   if (map.hasImage(id)) return;
   if (SIGN[id]) return SIGN[id](id);
   const o = ORT[id.replace('poi-', '')]; if (!o) return;
-  sign(id, 23, 23, g => { g.fillStyle = o[0]; g.beginPath(); g.arc(11.5, 11.5, 10.5, 0, 7); g.fill(); g.strokeStyle = '#0006'; g.stroke(); g.translate(5, 5); g.scale(13 / 24, 13 / 24); g.fillStyle = '#1e1f22'; g.fill(new Path2D(o[1]), 'evenodd'); });
+  sign(id, 32, 32, knopf(o[0], o[1]), { k: 2.5 });
 });
 let ready = false, shownSigns = '', farFrom = -1;
 const put = (id, d) => map.getSource(id)?.setData(d);
