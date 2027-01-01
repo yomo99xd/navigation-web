@@ -1,0 +1,10 @@
+ok Erster Start fragt nicht: keine Abfrage
+ok Entwurf: Domplatz > Marktplatz > Rathaus > Bahnhof Beckum > Zahnärztin am Marktplatz > Hauptbahnhof Hamm
+ok Abfrage nach Absturz beim Planen: Möchtest du die letzte Route öffnen? | Hauptbahnhof Hamm | über 5 Zwischenstopps | Nein | Ja
+ok Reihenfolge: Domplatz > Marktplatz > Rathaus > Bahnhof Beckum > Zahnärztin am Marktplatz > Hauptbahnhof Hamm
+ok Fahrt gemerkt: läuft
+ok Aus der Sicherung: Route und Adresse zurück
+ok Fahrt geht weiter: 700 m Scharnhorststraße
+ok Abfrage nach Ende: fragt
+ok Nein gilt: Letzte Route, 5 Stopps | Hauptbahnhof Hamm
+ok Datei: Sicherung geladen: 1 Adresse, 0 letzte Ziele und deine Einstellungen.
