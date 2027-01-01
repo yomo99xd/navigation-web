@@ -7,7 +7,7 @@ import { ebenen, zeichen, meter } from './stadt.js';
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, stecker: 1, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 delete S.car; delete S.pfeil; // früher gab es ein Auto als Symbol, jetzt nur noch den Pfeil
 const save = () => store.set('set', S);
@@ -28,9 +28,9 @@ const immersiv = () => !!S.bau && !S.sat; // zweite Darstellung, siehe stadt.js
 const night = () => S.sat || S.look === 'night' || S.look === 'auto' && dark;
 function style() {
   const sources = { map: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } };
-  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'etappen', 'ampeln', 'manoever', 'gefahren', 'zebra', 'route-bruecke']) sources[k] = { type: 'geojson', data: empty };
+  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'etappen', 'ampeln', 'manoever', 'gefahren', 'zebra', 'route-bruecke', 'laden']) sources[k] = { type: 'geojson', data: empty };
   const basis = STIL[night() ? 'night' : 'day'], stadt = immersiv() && ebenen(basis, night(), !!S.d3);
-  let layers = (stadt ? stadt.layers : structuredClone(basis)).filter(l => (S.poi || l.id !== 'poi') && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
+  let layers = (stadt ? stadt.layers : structuredClone(basis)).filter(l => (S.poi || !/^(poi|laden)/.test(l.id)) && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
   if (S.sat) {
     // Luftbilder sind im Browser nur von einem anderen Anbieter als Apple möglich.
     sources.bild = { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Luftbild: Esri, Maxar, Earthstar Geographics' };
@@ -48,7 +48,7 @@ function style() {
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') && !store.get('grob') }, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') + '#' + new URL('.', location.href).href } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: !location.search.includes('grob') && !store.get('grob') }, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -84,7 +84,7 @@ map.on('styleimagemissing', ({ id }) => {
 });
 let ready = false, shownSigns = '', farFrom = -1, eigenName = '', grundFilter = null;
 const put = (id, d) => map.getSource(id)?.setData(d);
-map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; brueckenBis = null; leer = false; drawRoute(); drawSigns(); zebra(true); });
+map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; brueckenBis = null; leer = false; drawRoute(); drawSigns(); zebra(true); laden(true); });
 const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('flach', !S.d3); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
 Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
@@ -144,6 +144,25 @@ function zebra(neu) {
   }
   put('zebra', { type: 'FeatureCollection', features: [...uebergang.values()].flatMap(u => u.f ?? []) });
 }
+// ---------- Ladesäulen ----------
+// Quelle ist das Ladesäulenregister der Bundesnetzagentur, aufgeteilt in kleine Dateien je Gebiet. Gezeigt wird nur, was zum gewählten Stecker passt.
+const STECKER = ['Typ 2 (AC)', 'CCS (DC)', 'CHAdeMO', 'Schuko'], kiloWatt = v => String(v).replace('.', ',') + ' kW', gebiete = new Map(); let ladenStand = '', inland = null;
+const passt = s => STECKER.map((_, k) => k).filter(k => S.stecker >> k & 1 && s[3 + 2 * k] > 0);
+function laden(neu) {
+  if (!ready || !S.poi && !neu) return;
+  if (neu) { ladenStand = ''; inland = null; const any = ['any', ...STECKER.flatMap((_, k) => S.stecker >> k & 1 ? [['==', ['get', 'k' + k], 1]] : []), ['!', ['has', 'k0']]]; for (const n of [0, 1, 2, 3]) for (const id of ['ort' + n, 'haus-ort' + n]) if (map.getLayer(id)) map.setFilter(id, any); }
+  if (!map.getLayer('laden') || map.getZoom() < 12.4) return;
+  const b = map.getBounds(), m = map.getCenter(), keys = []; for (let i = Math.floor(b.getWest() / .3); i <= Math.floor(b.getEast() / .3); i++) for (let j = Math.floor(b.getSouth() / .2); j <= Math.floor(b.getNorth() / .2); j++) if (i >= 19 && i <= 50 && j >= 235 && j <= 276 && Math.hypot((i + .5) * .3 - m.lng, (j + .5) * .2 - m.lat) < .6) keys.push(i + '-' + j);
+  const key = keys.join(); if (key === ladenStand) return; ladenStand = key;
+  Promise.all(keys.map(k => { let p = gebiete.get(k); if (!p) { p = fetch('laden/' + k + '.json').then(r => r.ok ? r.json() : r.status === 404 ? null : Promise.reject()); p.catch(() => gebiete.delete(k)); gebiete.set(k, p); } return p; })).then(all => {
+    if (key !== ladenStand || !map.getLayer('laden')) return; const out = [], da = all.some(Boolean);
+    for (const f of all) if (f) for (const s of f.s) { const k = passt(s); if (k.length) out.push(feat({ type: 'Point', coordinates: [s[0], s[1]] }, { t: kiloWatt(Math.max(...k.map(i => s[4 + 2 * i]))), n: k.reduce((a, i) => a + s[3 + 2 * i], 0), name: f.b[s[2]], strom: STECKER.flatMap((t, i) => s[3 + 2 * i] > 0 ? [`${s[3 + 2 * i]} × ${t}, ${kiloWatt(s[4 + 2 * i])}`] : []).join(' · ') })); }
+    put('laden', { type: 'FeatureCollection', features: out });
+    // In Deutschland ersetzt das Register die Ladestationen aus der Karte, dort fehlt die Angabe zum Stecker.
+    if (da !== inland && map.getLayer('poi-wichtig')) { inland = da; map.setFilter('poi-wichtig', da ? ['any', ['all', ['==', ['get', 'class'], 'fuel'], ['!=', ['get', 'subclass'], 'charging_station']], ['==', ['get', 'subclass'], 'supermarket']] : STIL.night.find(l => l.id === 'poi-wichtig').filter); }
+  }, () => { setTimeout(() => { if (ladenStand === key) ladenStand = ''; }, 8000); });
+}
+map.on('moveend', () => laden());
 const pins = () => put('etappen', dest && (options || nav()) ? { type: 'FeatureCollection', features: [...stops.map((p, i) => feat({ type: 'Point', coordinates: p.c }, { n: String(i + 1) })), feat({ type: 'Point', coordinates: dest.c }, { n: 'ziel' })] } : empty);
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
 const number = s => /^([AB]) ?(\d+)$/.exec(s ?? '');
@@ -199,8 +218,8 @@ const ART = { park: 'Park', garden: 'Garten', school: 'Schule', college: 'Hochsc
 map.on('click', e => {
   if (options && !pin || fired && performance.now() - pressed < 700) return; const { x, y } = e.point, R = 20;
   if (pin) free = Infinity; const near = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
-  const f = map.getLayer('poi') ? map.queryRenderedFeatures([[x - R, y - R], [x + R, y + R]], { layers: ['poi'] }).filter(f => f.geometry.type === 'Point').sort((a, b) => near(a) - near(b))[0] : null;
-  if (f) { const p = f.properties, art = ART[p.class] ?? 'Ort'; offer({ name: p['name:de'] ?? p.name ?? art, detail: '', c: f.geometry.coordinates }, art); } else if (pin) offer({ name: '', detail: '', c: e.lngLat.toArray() }); else if (offered) dismiss();
+  const orte = ['poi', 'laden', 'poi-wichtig'].filter(l => map.getLayer(l)), f = orte.length ? map.queryRenderedFeatures([[x - R, y - R], [x + R, y + R]], { layers: orte }).filter(f => f.geometry.type === 'Point').sort((a, b) => near(a) - near(b))[0] : null;
+  if (f) { const p = f.properties, art = p.strom || p.subclass === 'charging_station' ? 'Ladestation' : p.subclass === 'supermarket' ? 'Supermarkt' : ART[p.class] ?? 'Ort'; offer({ name: p['name:de'] ?? p.name ?? art, detail: '', strom: p.strom, c: f.geometry.coordinates }, art); } else if (pin) offer({ name: '', detail: '', c: e.lngLat.toArray() }); else if (offered) dismiss();
 });
 
 // ---------- Auto und Kamera, jedes Bild ----------
@@ -253,7 +272,7 @@ function frame(now) {
     if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? immersiv() ? 58 : 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
   }
   bubble(); sparks(now);
-  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); musik(); drawSigns(); zebra(); }
+  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); musik(); drawSigns(); zebra(); laden(); }
 }
 
 // ---------- Startmenü ----------
@@ -467,7 +486,7 @@ async function offer(p, art = '') {
   const id = ++offers; offered = p; farFrom = -1; drawRoute(); quiet(); close();
   const show = () => {
     const far = me && N.km(N.dist(me.c, p.c)).join(' '), teile = p.address?.split(', ') ?? [], name = p.name || teile[0] || 'Position auf der Karte', where = p.name ? p.detail : teile.slice(1).join(', '), stopp = pin || dest && nav();
-    $('frage').innerHTML = `<button class="x" data-a="weg" aria-label="Schließen">${icon('x')}</button><b>${esc(name)}</b><small>${[art, far].filter(Boolean).map(esc).join(' · ')}</small>${where ? `<small>${esc(where)}</small>` : ''}${pin ? `<button class="hin" data-a="stopp">${icon('haken')}Bestätigen</button>` : `<button class="hin" data-a="hin">${icon('mitte')}Dorthin</button>${stopp ? `<button class="hin zwei" data-a="stopp">${icon('plus')}Zwischenstopp</button>` : ''}`}`; $('frage').className = 'on'; bubble();
+    $('frage').innerHTML = `<button class="x" data-a="weg" aria-label="Schließen">${icon('x')}</button><b>${esc(name)}</b><small>${[art, far].filter(Boolean).map(esc).join(' · ')}</small>${p.strom ? `<small class="strom">${esc(p.strom)}</small>` : ''}${where ? `<small>${esc(where)}</small>` : ''}${pin ? `<button class="hin" data-a="stopp">${icon('haken')}Bestätigen</button>` : `<button class="hin" data-a="hin">${icon('mitte')}Dorthin</button>${stopp ? `<button class="hin zwei" data-a="stopp">${icon('plus')}Zwischenstopp</button>` : ''}`}`; $('frage').className = 'on'; bubble();
   };
   show();
   try {
@@ -492,11 +511,12 @@ function settings() {
   const y = $('sheet').scrollTop;
   const gruppe = (t, ...z) => `<h3>${t}</h3><div class="karte">${z.join('')}</div>`;
   sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Darstellung', seg('bau', [[0, 'Weich'], [1, 'Immersiv']]), 'stadt'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
+    + gruppe('Ladesäulen', `<div class="set hoch"><i class="bild blitz">${icon('blitz')}</i><span>Stecker<small>Die Karte zeigt nur passende Ladesäulen.</small></span><div class="seg viele">${['Typ 2', 'CCS', 'CHAdeMO', 'Schuko'].map((t, i) => `<button data-s="${i}" aria-pressed="${!!(S.stecker >> i & 1)}">${t}</button>`).join('')}</div></div>`)
     + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
     + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
 const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
@@ -526,6 +546,7 @@ B.addEventListener('click', e => {
   else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); act.fertig(); } else if (saving) addStop(p); else goTo(p); }
   else if (q.w || q.h) { const old = stops, i = +(q.w ?? q.h); stops = [...stops]; if (q.w) stops.splice(i, 1); else stops.splice(i - 1, 0, ...stops.splice(i, 1)); plan(); replan(old, q.w ? 'Zwischenstopp entfernt.' : 'Reihenfolge geändert.'); }
   else if (q.f) { ausgang = q.von ?? ''; search(q.f); } else if (q.r) { sel = +q.r; drawRoute(); choose(); }
+  else if (q.s) { const neu = S.stecker ^ 1 << +q.s; if (!neu) return toast('Mindestens ein Stecker bleibt ausgewählt.'); S.stecker = neu; save(); laden(true); settings(); }
   else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; if (q.k === 'bau' && S.bau) S.d3 = 1; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot' || q.k === 'bau' || q.k === 'd3' && immersiv()) { drawn = ''; restyle(); } else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });

@@ -3,6 +3,10 @@ import json, sys
 out = {}
 
 def stops(*p): return ["interpolate", ["exponential", 1.6], ["zoom"], *p]
+# Tankstelle, Supermarkt, Ladesäule: Farben je Bauteil in der Reihenfolge aus weich.js (Platz, Hell, Wand, Tankstelle, Markt, Strom, Licht, Dunkel, Zeichen)
+ORTE = {True: ("#52627d", "#d3ddee", "#8494b4", "#5b8df0", "#f2c464", "#4fd6a0", "#ffdc94", "#2a3546", "#24324c"),
+        False: ("#d5d3cd", "#ffffff", "#e6e0d5", "#4a82ea", "#f0b942", "#35b98a", "#ffe3a3", "#59616f", "#2c3a55")}
+STUFE_ORT = ((0, 17.2, 24), (1, 16.1, 17.2), (2, 15, 16.1), (3, 14, 15))
 # Straßen wachsen nah heran fast wie echte Fahrbahnen, große deutlich breiter als kleine.
 WIDTH = {
     "service": (14, .8, 15, 1.8, 16, 4.5, 17, 8, 18, 14, 20, 48),
@@ -31,6 +35,7 @@ def web(layers, night):
             if i in ("road-service", "path"): p["line-color"] = "#4c5e76"
             if i in ("road-minor", "road-medium"): p["line-color"] = "#64788f"
             if i in ("road-primary", "road-major"): p["line-color"] = "#7288a1"
+        teil = ["match", ["get", "f"], *(y for n, x in enumerate(ORTE[night][1:], 1) for y in (n, x)), ORTE[night][0]]
         if i == "path": p["line-width"] = stops(14.5, .6, 17, 2, 20, 8)
         if i in ("route", "route-alternatives"): p["line-width"] = stops(*ROUTE)
         # Symbole wachsen beim Heranzoomen mit.
@@ -38,6 +43,21 @@ def web(layers, night):
         if i == "poi":
             o.update({"icon-size": grow(14, .85, 15, .95, 16, 1.1, 17, 1.45, 18, 1.9, 19, 2.4), "icon-padding": 4, "text-size": grow(14, 12, 16, 13.5, 17, 15, 18, 17, 19, 19),
                       "text-radial-offset": grow(14, 1.15, 16, 1.28, 17, 1.46, 18, 1.7, 19, 1.85)})
+            # Supermärkte, Tankstellen und Ladesäulen sind beim Fahren am wichtigsten: weit weg deutlich größer als alle anderen, nah gleich groß.
+            # Ab Zoom 15 schweben ihre Symbole über dem Gebäude, damit man es sieht.
+            strom = ["any", ["==", ["get", "class"], "charging_station"], ["==", ["get", "subclass"], "charging_station"]]
+            tank = ["all", ["==", ["get", "class"], "fuel"], ["!", strom]]; markt = ["==", ["get", "subclass"], "supermarket"]
+            w = json.loads(json.dumps(l)); w["id"] = "poi-wichtig"; w["filter"] = ["any", strom, tank, markt]; q = w["layout"]
+            groesse = (14, 1.3, 15, 1.45, 16, 1.6, 17, 1.72, 18, 2, 19, 2.4); schrift = (14, 13, 16, 14.5, 17, 15.5, 18, 17, 19, 19); hoch = {14: 6, 15: 26, 16: 42, 17: 62, 18: 92, 19: 130}
+            bei = lambda v, z: next(v[k + 1] + (v[k + 3] - v[k + 1]) * (z - v[k]) / (v[k + 2] - v[k]) for k in range(0, len(v) - 2, 2) if v[k] <= z <= v[k + 2])
+            q["icon-size"] = grow(*groesse); q["text-size"] = grow(*schrift); q["icon-padding"] = 2; q.pop("text-radial-offset"); q.pop("text-variable-anchor")
+            q["icon-offset"] = ["step", ["zoom"], ["literal", [0, round(-hoch[14] / 1.3, 1)]], *(x for z in range(15, 20) for x in (z, ["literal", [0, round(-hoch[z] / bei(groesse, z), 1)]]))]
+            neben = lambda z: ["literal", [v for a, k in (("left", 1), ("right", -1)) for v in (a, [round(k * (14 * bei(groesse, z) + 4) / bei(schrift, z), 2), round(-hoch[z] / bei(schrift, z), 2)])]]
+            q["text-variable-anchor-offset"] = ["step", ["zoom"], neben(14), *(x for z in range(15, 20) for x in (z, neben(z)))]
+            q["icon-image"] = ["case", strom, "poi-charging_station", ["concat", "poi-", ["get", "class"]]]
+            laden = json.loads(json.dumps(w)); laden.update({"id": "laden", "source": "laden", "minzoom": 12.6}); laden.pop("source-layer"); laden.pop("filter")
+            laden["layout"].update({"icon-image": "poi-charging_station", "text-field": ["get", "t"], "symbol-sort-key": ["-", 0, ["get", "n"]], "icon-size": grow(12.6, .95, *groesse)}); laden["paint"]["text-color"] = "#7fd1ae" if night else "#1f8a62"
+            l["filter"] = ["all", l["filter"], ["!", ["any", strom, tank, markt]]]; res += [l, laden, w]; continue
         if i == "ampeln": o["icon-size"] = grow(14, .72, 16, 1, 17, 1.2, 18, 1.5, 19, 1.85)
         if i in ("schild-a", "schild-b"): o["text-size"] = grow(14, 12, 16, 13, 17, 15, 18, 18, 19, 21)
         if i == "route": p["line-color"] = "#5ad1f4" if night else "#1fa8e0"
@@ -97,6 +117,9 @@ def web(layers, night):
                     else: q["fill-extrusion-base"] = grow(low if t1 is None else at(t0)); q["fill-extrusion-height"] = grow(at(t0) if t1 is None else at(t1))
                     q["fill-extrusion-color"] = farbe; q["fill-extrusion-opacity"] = 1; q["fill-extrusion-vertical-gradient"] = t1 is None and t0 is not None
                     res.append(d)
+            for n, z0, z1 in STUFE_ORT:
+                d = json.loads(json.dumps(base)); d.pop("filter", None); d.update({"id": f"ort{n}", "source-layer": f"ort{n}", "minzoom": z0, "maxzoom": z1})
+                d["paint"].update({"fill-extrusion-base": grow(["get", "b"]), "fill-extrusion-height": grow(["get", "h"]), "fill-extrusion-color": teil, "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": False}); res.append(d)
             continue
         if i.startswith("rand-"): p["line-blur"] = 1.2
         if i == "haus":
@@ -104,7 +127,9 @@ def web(layers, night):
             p["fill-color"] = ["match", ["coalesce", ["get", "ton"], 0], *(y for n, x in enumerate(c[1:], 1) for y in (n, x)), c[0]]
             for n, z0, z1 in (("haus-gross2", 13.5, 15), ("haus-gross1", 15, 16.1), ("haus-gross0", 16.1, 17.2)):
                 d = json.loads(json.dumps(l)); d.update({"id": n, "source-layer": n[5:], "minzoom": z0, "maxzoom": z1}); d["paint"]["fill-opacity"] = ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14, 1]; res.append(d)
-            l["minzoom"] = 17.2
+            l["minzoom"] = 17.2; res.append(l)
+            for n, z0, z1 in STUFE_ORT: res.append({"id": f"haus-ort{n}", "type": "fill", "source": "map", "source-layer": f"ort{n}", "minzoom": z0, "maxzoom": z1, "layout": {"fill-sort-key": ["get", "h"]}, "paint": {"fill-color": teil}})
+            continue
         if i == "land":
             # Offenes Land ist ein Hauch grüner als die Stadt. So liegen Höfe zwischen Feldern weich im Bild, Orte heben sich ab.
             p["background-color"] = ["interpolate", ["linear"], ["zoom"], 14.4, "#31504b", 15.6, "#2e3b50"] if night else ["interpolate", ["linear"], ["zoom"], 14.4, "#eceadb", 15.6, "#f2f0ea"]; res.append(l)

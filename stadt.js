@@ -92,13 +92,14 @@ export function ebenen(basis, nacht, raum) {
     const hoehe = ['+', ['coalesce', ['get', 'render_height'], 6], ['coalesce', ['get', 'dh'], 0]], unten = ['coalesce', ['get', 'render_min_height'], 0], STUFEN = [[13.5, 0], [14, 2.8], [15, 2.2], [16, 1.7], [17, 1.2], [18, 1]];
     const wuchs = (v, p = 0) => ['interpolate', ['linear'], ['zoom'], ...STUFEN.flatMap(([z, k]) => [z, k ? ['+', p * k, v, ['*', k - 1, ['min', v, 24]]] : 0])], ton = ['match', ['coalesce', ['get', 'ton'], 0], ...c.wand.slice(1).flatMap((x, i) => [i + 1, x]), c.wand[0]];
     for (const [id, z0, z1] of [['building', 17.2, 24], ['gross0', 16.1, 17.2], ['gross1', 15, 16.1], ['gross2', 13.5, 15]]) koerper('bau-' + id, 'map', id, ton, wuchs(unten), wuchs(hoehe), { minzoom: z0, maxzoom: z1 });
+    for (const n of [0, 1, 2, 3]) { const l = nimm('ort' + n); Object.assign(l.paint, { 'fill-extrusion-base': wuchs(['get', 'b']), 'fill-extrusion-height': wuchs(['get', 'h']) }); L.push(l); }
     koerper('bau-aufsatz', 'map', 'first', ton, wuchs(hoehe), wuchs(hoehe, 2.6), { minzoom: 17.2 });
   }
   // Straßennamen als kleine Schilder, die immer lesbar zum Fahrer stehen.
   const name = ['coalesce', ['get', 'name:de'], ['get', 'name']];
   if (raum) karte('street-minor', 'symbol', 'transportation_name', { 'text-color': nacht ? '#dbe3f5' : '#33405e' }, { minzoom: 15, filter: hat('primary', 'secondary', 'tertiary', 'minor', 'trunk'), layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': name, 'text-font': ['Karte Medium', 'sans-serif'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 11, 17, 13, 19, 15], 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-image': nacht ? 'namensschild-nacht' : 'namensschild-tag', 'icon-text-fit': 'both', 'text-max-width': 30, 'symbol-sort-key': klassen(0, 1, 2, 3, 4, 5, 6), 'text-padding': 14 } });
   else for (const id of ['street-minor', 'street-major']) { const l = nimm(id); l.paint['text-color'] = nacht ? '#a9b8d2' : '#4a566e'; l.paint['text-halo-color'] = c.grund; l.paint['text-halo-width'] = 1.6; L.push(l); }
-  for (const id of ['place', 'stadtteil', 'poi', 'schild-b', 'schild-a']) { const l = nimm(id); if (l.paint['text-halo-color']) l.paint['text-halo-color'] = c.hof; if (id === 'poi') { const f = l.paint['text-color']; for (const a of ['park', 'garden']) { const i = f.indexOf(a); if (i > 0) f[i + 1] = c.gruentext; } } L.push(l); }
+  for (const id of ['place', 'stadtteil', 'poi', 'laden', 'poi-wichtig', 'schild-b', 'schild-a']) { const l = nimm(id); if (l.paint['text-halo-color']) l.paint['text-halo-color'] = c.hof; if (id === 'poi') { const f = l.paint['text-color']; for (const a of ['park', 'garden']) { const i = f.indexOf(a); if (i > 0) f[i + 1] = c.gruentext; } } L.push(l); }
   { const l = nimm('ampeln'); if (raum) l.layout['icon-image'] = 'ampel-rund'; L.push(l); }
   L.push(nimm('pfeil-spitze'));
   // Sprechblase an der nächsten Abbiegung mit Straße oder Ausfahrt
