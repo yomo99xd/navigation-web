@@ -2,20 +2,22 @@
    Von oben (2D) wird daraus eine ruhige, flache Karte. Die Formen dazu baut weich.js in die Kacheln. */
 const PALETTE = {
   nacht: {
-    grund: '#2b3c59', wiese: '#235a66', wald: '#1d5460', park: '#22666d', wasser: '#21497a', platz: '#33466a', schule: '#35446a', weg: '#5d8f9c', gleis: '#50618a',
+    land: '#28505f', acker: ['#2f5f66', '#3b6364', '#48616a', '#4f5c6c', '#2c5768', '#435a70'], wiesen: ['#235a66', '#28626a', '#215462', '#27606c', '#2d6268', '#215a60'], furche: ['#16283f', '#9fd6d6'], feldrand: '#1a3448',
+    grund: '#2b3c59', wiese: '#235a66', wald: '#174750', park: '#22666d', wasser: '#21497a', platz: '#33466a', schule: '#35446a', weg: '#5d8f9c', gleis: '#50618a',
     klein: '#7886b0', mittel: '#8594c2', gross: '#8b9ac9', bahn: '#7088c6', rand: '#101a30', strich: '#e4ebff', zebra: '#eef2ff',
     wand: ['#585f92', '#506c84', '#64577a', '#565488', '#4c6292', '#5a7486', '#6c5d76', '#4b5183'], dach: '#6a72a4',
     decke: ['#7890cf', '#8d9ccb', '#8290ba', '#7c89b0', '#56668f'], kante: '#17223d',
     route: '#5cecec', routenrand: '#0f4760', schein: '#38e0ea', vorbei: '#b9b8bf', andere: '#6f9fb8', text: '#dfe7f8', hof: '#1b2740', gruentext: '#b3cfa6', licht: .42 },
   tag: {
+    land: '#dfe8e6', acker: ['#dcebd0', '#e6ebc8', '#ece5c6', '#e9dcc4', '#d2e8d3', '#e0dfce'], wiesen: ['#bfe3cf', '#b8dfc6', '#c8e8d4', '#bde0cd', '#cbe7cf', '#b4dcc4'], furche: ['#b39f7c', '#8fbf9f'], feldrand: '#a9c9b4',
     grund: '#e3e7f0', wiese: '#bfe3cf', wald: '#a5d6bf', park: '#aeddc6', wasser: '#9fcdf2', platz: '#dcdff0', schule: '#e6dff0', weg: '#f4faf7', gleis: '#a9b2c9',
     klein: '#c3cce2', mittel: '#b5c1de', gross: '#abb9dc', bahn: '#94a9da', rand: '#6f7fa6', strich: '#ffffff', zebra: '#ffffff',
     wand: ['#d3d6ec', '#cfdfe8', '#e2d6e4', '#d8d4ec', '#cddaf0', '#d6e3e4', '#e8dcdf', '#cdd2ea'], dach: '#eceefa',
     decke: ['#9db1e0', '#b3c0e2', '#c6cfe5', '#cdd5e8', '#b9c1d6'], kante: '#64749c',
     route: '#12b9cf', routenrand: '#0a6c86', schein: '#3fdcea', vorbei: '#9a9ca6', andere: '#7fb6c9', text: '#2c3550', hof: '#ffffff', gruentext: '#2d7a4c', licht: .3 } };
 const FLACH = {
-  nacht: { grund: '#1d283d', wiese: '#1d3b47', wald: '#1b3f48', park: '#1c484f', wasser: '#1b3a62', platz: '#212d45', schule: '#232e49', weg: '#35586a', gleis: '#34415a', klein: '#3d4c67', mittel: '#485872', gross: '#52627d', bahn: '#2f3642', rand: '#151d2d', route: '#4596f2', routenrand: '#1a4a8c', schein: '#3b86e6', vorbei: '#b9b8bf' },
-  tag: { grund: '#eef0f4', wiese: '#d3ecdb', wald: '#c2e4cf', park: '#c9e8d6', klein: '#ffffff', mittel: '#ffffff', gross: '#f7f8fc', bahn: '#b8c5e4', rand: '#c4ccdc', route: '#1f78f0', routenrand: '#0f4aa8', schein: '#5aa2ff' } };
+  nacht: { land: '#1d3541', acker: ['#213f49', '#28434a', '#31424c', '#36404d', '#1f3b49', '#2e3d4e'], wiesen: ['#1d3b47', '#20404a', '#1b3845', '#1f3f4c', '#234149', '#1b3c44'], feldrand: '#16283a', grund: '#1d283d', wiese: '#1d3b47', wald: '#1b3f48', park: '#1c484f', wasser: '#1b3a62', platz: '#212d45', schule: '#232e49', weg: '#35586a', gleis: '#34415a', klein: '#3d4c67', mittel: '#485872', gross: '#52627d', bahn: '#2f3642', rand: '#151d2d', route: '#4596f2', routenrand: '#1a4a8c', schein: '#3b86e6', vorbei: '#b9b8bf' },
+  tag: { land: '#ebf1ec', acker: ['#e2eed6', '#eaeecf', '#efe9cf', '#ede3cf', '#d9ecd9', '#e6e5d6'], wiesen: ['#d3ecdb', '#cde8d3', '#daefe0', '#d0eadb', '#dcefdd', '#c9e6d2'], grund: '#eef0f4', wiese: '#d3ecdb', wald: '#c2e4cf', park: '#c9e8d6', klein: '#ffffff', mittel: '#ffffff', gross: '#f7f8fc', bahn: '#b8c5e4', rand: '#c4ccdc', route: '#1f78f0', routenrand: '#0f4aa8', schein: '#5aa2ff' } };
 
 const art = ['get', 'class'], hat = (...k) => ['match', art, k, true, false], ja = k => ['==', ['coalesce', ['get', k], 0], 1];
 // Breite der Fahrbahnen in Metern, gleiche Werte wie in weich.js.
@@ -34,11 +36,18 @@ const BRUECKE = 15.3; // ab hier stehen Brücken räumlich über der Straße
 export function ebenen(basis, nacht, raum) {
   const c = { ...PALETTE[nacht ? 'nacht' : 'tag'], ...raum ? {} : FLACH[nacht ? 'nacht' : 'tag'] }, L = [], nimm = id => structuredClone(basis.find(l => l.id === id));
   const karte = (id, type, lay, paint, o = {}) => L.push({ id, type, source: 'map', 'source-layer': lay, paint, ...o });
-  L.push({ id: 'land', type: 'background', paint: { 'background-color': c.grund } });
-  karte('field', 'fill', 'landcover', { 'fill-color': c.wiese, 'fill-opacity': .75 }, { filter: hat('grass', 'farmland') });
+  L.push({ id: 'land', type: 'background', paint: { 'background-color': c.land } });
+  karte('ort', 'fill', 'landuse', { 'fill-color': c.grund }, { filter: hat('residential', 'industrial', 'railway', 'commercial', 'retail') });
+  const je = f => ['match', ['get', 'ton'], ...f.slice(1).flatMap((x, i) => [i + 1, x]), f[0]];
+  karte('field', 'fill', 'landcover', { 'fill-color': c.wiese }, { filter: hat('grass', 'farmland') });
+  karte('felder', 'fill', 'felder', { 'fill-color': ['match', ['get', 'art'], 1, je(c.wiesen), je(c.acker)] });
+  karte('furchen', 'line', 'furchen', { 'line-color': ['match', ['get', 'ton'], [2, 3, 5], c.furche[0], c.furche[1]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.6, nacht ? .15 : .35, 17, nacht ? .11 : .25], 'line-width': stufe(1.6, 13, .8, 14, 1.1, 16, 4, 18, 18, 20, 70) }, { minzoom: 13 });
+  karte('felder-rand', 'line', 'felder', { 'line-color': c.feldrand, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 0, 12.5, .55], 'line-width': stufe(1.6, 11.5, .5, 14, 1.2, 17, 3, 20, 9) }, { minzoom: 11.5, layout: { 'line-join': 'round' } });
   karte('commercial', 'fill', 'landuse', { 'fill-color': c.platz }, { filter: hat('commercial', 'retail', 'industrial') });
   karte('school', 'fill', 'landuse', { 'fill-color': c.schule }, { filter: hat('school', 'university', 'college', 'hospital') });
+  karte('wald-schatten', 'line', 'landcover', { 'line-color': nacht ? '#0c1a2a' : '#6f9a88', 'line-opacity': .5, 'line-width': stufe(1.6, 11, 1.5, 14, 6, 17, 18), 'line-blur': stufe(1.6, 11, 1, 14, 4, 17, 12), 'line-translate': [1.5, 2.5], 'line-translate-anchor': 'viewport' }, { minzoom: 11, filter: hat('wood'), layout: { 'line-join': 'round' } });
   karte('wood', 'fill', 'landcover', { 'fill-color': c.wald }, { filter: hat('wood') });
+  karte('wald-kronen', 'fill', 'landcover', { 'fill-pattern': nacht ? 'kronen-stadt-nacht' : 'kronen-stadt-tag', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 12, .85, 15.4, .85, 16.4, .35] }, { minzoom: 11, filter: hat('wood') });
   karte('park', 'fill', 'park', { 'fill-color': c.park }, { filter: hat('public_park') });
   karte('cemetery', 'fill', 'landuse', { 'fill-color': c.park, 'fill-opacity': .8 }, { filter: hat('cemetery', 'pitch', 'playground') });
   karte('water', 'fill', 'water', { 'fill-color': c.wasser });
@@ -96,6 +105,15 @@ export function ebenen(basis, nacht, raum) {
   return { layers: L.filter(Boolean), licht: { anchor: 'viewport', position: [1.4, 300, 42], color: '#ffffff', intensity: c.licht } };
 }
 
+/** Waldboden mit runden Baumkronen als nahtloses Muster */
+function kronen(sign, id, grund, dunkel, mitte, hell) {
+  sign(id, 80, 80, g => {
+    g.fillStyle = grund; g.fillRect(0, 0, 80, 80); let s = 7; const z = () => (s = s * 16807 % 2147483647) / 2147483647, p = [];
+    for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) p.push([i * 8 + (j % 2) * 4 + z() * 5, j * 8 + z() * 5, 2.8 + z() * 2.9, z()]);
+    const kreis = (x, y, r) => { for (const a of [-80, 0, 80]) for (const b of [-80, 0, 80]) { g.beginPath(); g.arc(x + a, y + b, r, 0, 7); g.fill(); } };
+    for (const [x, y, r, t] of p.sort((a, b) => a[1] - b[1])) { g.globalAlpha = .7; g.fillStyle = dunkel; kreis(x + .8, y + 1.5, r); g.globalAlpha = .45 + t * .55; g.fillStyle = mitte; kreis(x, y, r * .92); g.globalAlpha = .12 + t * .4; g.fillStyle = hell; kreis(x - r * .25, y - r * .3, r * .48); }
+  }, { k: 1 });
+}
 /** Gezeichnete Symbole dieser Darstellung. sign(id, Breite, Höhe, Zeichner, Optionen) legt sie in der Karte an. */
 export const zeichen = sign => {
   const laub = (id, hell, mitte, dunkel, stamm) => sign(id, 36, 48, g => {
@@ -108,6 +126,8 @@ export const zeichen = sign => {
     'laub-nacht': id => laub(id, '#3d9a92', '#23716f', '#154c50', '#8a5f48'), 'laub-tag': id => laub(id, '#8fdcb4', '#5cba90', '#3b9275', '#a67c5d'),
     'namensschild-nacht': id => tafel(id, '#37456bf0', '#8fa0c8'), 'namensschild-tag': id => tafel(id, '#fffffff2', '#a7b3cd'),
     'ampel-rund': id => sign(id, 22, 38, g => { const r = (i, f) => { g.fillStyle = f; g.beginPath(); g.roundRect(i, i, 22 - 2 * i, 38 - 2 * i, 11 - i); g.fill(); }; r(.5, '#fff'); r(2.8, '#1c2130'); ['#f2685c', '#f4c04e', '#46c08a'].forEach((f, k) => { g.fillStyle = f; g.beginPath(); g.arc(11, 9.6 + k * 9.4, 3.7, 0, 7); g.fill(); }); }, { k: 2 }),
+    'kronen-stadt-nacht': id => kronen(sign, id, '#174750', '#123b46', '#236a6c', '#2f807c'), 'kronen-stadt-tag': id => kronen(sign, id, '#a5d6bf', '#8cc4aa', '#b4e2c9', '#c9efd9'),
+    'kronen-nacht': id => kronen(sign, id, '#24493f', '#1b3a33', '#2f5d4d', '#3d7059'), 'kronen-tag': id => kronen(sign, id, '#b3d9ab', '#98c592', '#bfe2b4', '#d2edc6'),
     blase: id => sign(id, 44, 38, g => { g.beginPath(); g.roundRect(6, 3, 34, 24, 7); g.moveTo(6, 17); g.lineTo(3, 35); g.lineTo(18, 27); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#9edcf2'; g.fill(); g.beginPath(); g.roundRect(6, 3, 34, 24, 7); g.fill(); }, { k: 2, stretchX: [[132, 210]], stretchY: [[60, 90]], content: [84, 36, 216, 144] }),
   };
 };

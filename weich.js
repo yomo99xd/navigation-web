@@ -78,7 +78,7 @@
   }
   const platte = (f, p0, p1, q0, q1) => [[p0, q0], [p1, q0], [p1, q1], [p0, q1]].map(([p, q]) => [f.c[0] + p * f.ux - q * f.uy, f.c[1] + p * f.uy + q * f.ux]);
 
-  function layer(b, a, end, name, unit, out, wege, kantig) { // unit = Rastereinheiten je Meter
+  function layer(b, a, end, name, unit, out, wege, kantig, ort) { // unit = Rastereinheiten je Meter
     const list = [], rest = []; let version = null;
     for (const f of fields(b, a, end)) {
       if (f.n === 2) { const e = { tags: [], type: 0, geo: null }; for (const q of fields(b, f.a, f.end)) if (q.n === 3) e.type = q.v; else if (q.n === 4) e.geo = q; else e.tags.push(b.subarray(q.start, q.end)); if (e.geo) { e.parts = decode(b, e.geo.a, e.geo.end, e.type === 3); list.push(e); } }
@@ -123,7 +123,7 @@
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
           const k = at(e.c[0] + i * cell, e.c[1] + j * cell);
           for (const o of grid.get(k) ?? []) if (o !== e && o.a > 25) e.platz = Math.min(e.platz, Math.hypot(o.c[0] - e.c[0], o.c[1] - e.c[1]) / unit / 2 - (e.r + o.r) / 2 * 1.02);
-          for (const q of wege.get(k) ?? []) { const x = q[0] - e.c[0], y = q[1] - e.c[1], l = Math.hypot(x, y) / unit || 1, p = Math.abs(x * e.f.ux + y * e.f.uy) / unit / l, t = Math.sqrt(1 - p * p); e.platz = Math.min(e.platz, l - Math.min(e.f.L / unit / Math.max(p, .01), e.f.B / unit / Math.max(t, .01)) - 4); }
+          for (const q of wege.get(k) ?? []) { if (q[2]) continue; const x = q[0] - e.c[0], y = q[1] - e.c[1], l = Math.hypot(x, y) / unit || 1, p = Math.abs(x * e.f.ux + y * e.f.uy) / unit / l, t = Math.sqrt(1 - p * p); e.platz = Math.min(e.platz, l - Math.min(e.f.L / unit / Math.max(p, .01), e.f.B / unit / Math.max(t, .01)) - 4); }
         }
       }
       const schreibe = (title, groups, extra = []) => { // extra = zusätzliche Eigenschaften [Name, Werte]
@@ -175,7 +175,11 @@
       write(name, e => e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, v => (ends.has(key(v[0], v[1])) ? 1 : 3) * unit)) : e.parts);
       if (kantig) bauwerke(list, tabelle(), unit, out);
     } else {
-      if (name === 'landcover' || name === 'park') write(name === 'park' ? 'baum_park' : 'baum_wald', e => e.type === 3 ? [trees(e.parts, (name === 'park' ? kantig ? 19 : 30 : kantig ? 16 : 15) * unit, 1800)].filter(p => p.length) : null, 1);
+      if (name === 'landcover') felder(list, tabelle(), unit, out, ort);
+      if (ort.z < 13) return;
+      // Bäume halten Abstand zu Straßen und Wegen.
+      const zelle = 40 * unit, weit = (kantig ? 11 : 9) * unit, frei = q => { const i = Math.floor(q[0] / zelle), j = Math.floor(q[1] / zelle); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of wege.get((i + a) * 4096 + j + b) ?? []) if (Math.abs(w[0] - q[0]) < weit && Math.abs(w[1] - q[1]) < weit) return false; return true; };
+      if (name === 'landcover' || name === 'park') write(name === 'park' ? 'baum_park' : 'baum_wald', e => e.type === 3 ? [trees(e.parts, (name === 'park' ? kantig ? 19 : 30 : kantig ? 16 : 15) * unit, 2200).filter(frei)].filter(p => p.length) : null, 1);
       write(name, e => e.type === 3 ? e.parts.map(r => soft(r, true, 22 * unit, () => 5 * unit)) : e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, () => 4 * unit)) : e.parts);
     }
   }
@@ -240,8 +244,36 @@
     }
     ebene('markierung', marks, out);
   }
+  /** Felder und Wiesen: Jede Fläche bekommt einen eigenen ruhigen Farbton, Äcker dazu Furchen entlang ihrer längsten Seite. */
+  function felder(list, { keys, values }, unit, out, { x, y, z }) {
+    const E = 4096 * SCALE, groups = new Map(), furchen = [[], [], [], [], [], []], nah = z >= 13, abstand = (z >= 14 ? 15 : 30) * unit, ART = { orchard: 2, vineyard: 2, plant_nursery: 2, allotments: 2 };
+    const welt = (px, py, m) => mische(Math.round((x + px / E) * E / unit / m), Math.round((y + py / E) * E / unit / m));
+    for (const e of list) {
+      if (e.type !== 3 || !e.parts.length) continue; const p = {}; for (const t of e.tags) for (const q of fields(t, 0, t.length)) if (q.n === 2) { const i = { i: q.a }; while (i.i < q.end) { const k = varint(t, i), v = varint(t, i); p[keys[k]] = values[v]; } }
+      if (p.class !== 'farmland' && p.class !== 'grass') continue; const s = Math.sign(area(e.parts[0])) || 1, flaechen = [];
+      for (const r of e.parts) { if (r.length < 3) continue; if (area(r) * s > 0) flaechen.push([r]); else flaechen.at(-1)?.push(r); }
+      for (const f of flaechen) {
+        // Liegt das Feld auf einer Kachelgrenze, zählt die gemeinsame Schnittstelle. So passen beide Hälften zusammen.
+        const r = f[0], cut = []; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; for (const [k, v] of [[0, 0], [0, E], [1, 0], [1, E]]) if (a[k] < v !== b[k] < v) { const o = a[1 - k] + (b[1 - k] - a[1 - k]) * (v - a[k]) / (b[k] - a[k]); if (o >= 0 && o <= E) cut.push([k * 2 + (v ? 1 : 0), k ? [o, v] : [v, o]]); } }
+        const seiten = new Set(cut.map(c => c[0])), c = seiten.size ? cut.reduce((u, v) => v[1][0] + v[1][1] < u[1][0] + u[1][1] ? v : u)[1] : mitte(r), ton = seiten.size > 1 ? 0 : Math.floor(welt(c[0], c[1], 60) * 6), art = ART[p.subclass] ?? (p.class === 'farmland' ? 0 : 1);
+        const k = art * 8 + ton, g = groups.get(k) ?? { type: 3, parts: [], p: { art, ton } }; groups.set(k, g); for (const q of f) g.parts.push(nah ? soft(q, true, 14 * unit, () => 3 * unit) : q);
+        if (!nah || art === 1 || Math.abs(area(r)) < 2500 * unit * unit) continue;
+        // Furchen: parallele Linien im Abstand weniger Meter, an den Feldrändern abgeschnitten
+        let best = 0, w = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best && !(a[0] < 0 && b[0] < 0 || a[1] < 0 && b[1] < 0 || a[0] > E && b[0] > E || a[1] > E && b[1] > E)) { best = l; w = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+        w = Math.round(w * 180 / Math.PI) * Math.PI / 180; const ux = Math.cos(w), uy = Math.sin(w), d = art === 2 ? abstand * .6 : abstand, rand = 5 * unit, null0 = ((-(x * E) * uy + y * E * ux) % d + d) % d;
+        let lo = 1e9, hi = -1e9; for (const v of r) { const o = -v[0] * uy + v[1] * ux; lo = Math.min(lo, o); hi = Math.max(hi, o); }
+        for (let o = Math.ceil((lo + rand + null0) / d) * d - null0; o < hi - rand; o += d) {
+          const ts = []; for (const q of f) for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], oa = -a[0] * uy + a[1] * ux - o, ob = -b[0] * uy + b[1] * ux - o; if (oa < 0 !== ob < 0) { const t = oa / (oa - ob), px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t; ts.push(px * ux + py * uy); } }
+          ts.sort((a, b) => a - b); for (let i = 0; i + 1 < ts.length; i += 2) { const a = ts[i] + rand, b = ts[i + 1] - rand; if (b - a > 12 * unit) furchen[ton].push([[a * ux - o * uy, a * uy + o * ux], [b * ux - o * uy, b * uy + o * ux]]); }
+        }
+      }
+    }
+    ebene('felder', [...groups.values()], out); if (nah) ebene('furchen', furchen.flatMap((parts, ton) => parts.length ? [{ type: 2, parts, p: { ton } }] : []), out);
+  }
   /** Streut Bäume in eine Fläche: ein lockeres Raster, jeder Baum etwas versetzt und bei jedem Laden gleich. */
   function trees(rings, gap, limit) {
+    // Große Wälder bekommen ein weiteres Raster, damit die Bäume für die ganze Fläche reichen.
+    let ganz = 0; for (const r of rings) ganz += area(r); gap = Math.max(gap, Math.sqrt(Math.abs(ganz) * .78 / limit));
     const pts = [], E = 4096 * SCALE; let lo = E, hi = 0; for (const r of rings) for (const v of r) { lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); }
     const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
     for (let j = Math.max(0, Math.floor(lo / gap)); j * gap < Math.min(E, hi) && pts.length < limit; j++) {
@@ -252,7 +284,7 @@
     }
     return pts;
   }
-  /** Punkte entlang der Straßen, nach Feldern von 40 Metern sortiert. Wege, Zufahrten und Gleise zählen nicht. */
+  /** Punkte entlang der Straßen, nach Feldern von 40 Metern sortiert. Zufahrten und Feldwege sind markiert und zählen nur für Bäume. */
   function strassen(b, unit) {
     const grid = new Map(), cell = 40 * unit, step = 9 * unit;
     try {
@@ -261,21 +293,21 @@
         const keys = all.filter(q => q.n === 3).map(q => TEXT.decode(b.subarray(q.a, q.end))), vals = all.filter(q => q.n === 4).map(q => { for (const x of fields(b, q.a, q.end)) if (x.n === 1) return TEXT.decode(b.subarray(x.a, x.end)); return null; }), ck = keys.indexOf('class');
         for (const e of all) {
           if (e.n !== 2) continue; let type = 0, geo = null, cls = ''; for (const q of fields(b, e.a, e.end)) if (q.n === 3) type = q.v; else if (q.n === 4) geo = q; else if (q.n === 2) { const p = { i: q.a }; while (p.i < q.end) { const k = varint(b, p), v = varint(b, p); if (k === ck) cls = vals[v]; } }
-          if (type !== 2 || !geo || !/^(motorway|trunk|primary|secondary|tertiary|minor)$/.test(cls)) continue;
-          for (const r of decode(b, geo.a, geo.end, false)) for (let i = 1; i < r.length; i++) { const p = r[i - 1], q = r[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(l / step)); for (let t = 0; t <= m; t++) { const c = [p[0] + (q[0] - p[0]) * t / m, p[1] + (q[1] - p[1]) * t / m], k = Math.floor(c[0] / cell) * 4096 + Math.floor(c[1] / cell), g = grid.get(k); if (g) g.push(c); else grid.set(k, [c]); } }
+          if (type !== 2 || !geo || !/^(motorway|trunk|primary|secondary|tertiary|minor|service|track)$/.test(cls)) continue; const klein = /^(service|track)$/.test(cls);
+          for (const r of decode(b, geo.a, geo.end, false)) for (let i = 1; i < r.length; i++) { const p = r[i - 1], q = r[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(l / step)); for (let t = 0; t <= m; t++) { const c = [p[0] + (q[0] - p[0]) * t / m, p[1] + (q[1] - p[1]) * t / m, klein], k = Math.floor(c[0] / cell) * 4096 + Math.floor(c[1] / cell), g = grid.get(k); if (g) g.push(c); else grid.set(k, [c]); } }
         }
       }
     } catch { /* ohne Straßen wachsen Häuser nur bis zum Nachbarn */ }
     return grid;
   }
   const SOFT = new Set(['building', 'transportation', 'landcover', 'landuse', 'park', 'water', 'waterway']);
-  function tile(buffer, z, y, kantig = false) {
+  function tile(buffer, z, y, kantig = false, x = 0) {
     const b = new Uint8Array(buffer), out = new Out(b.length * 2), n = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n)));
     const unit = 4096 * SCALE / (40075016.7 * Math.cos(lat) / n);
-    const wege = strassen(b, unit);
+    const wege = z < 13 ? null : strassen(b, unit), dran = z < 13 ? new Set(['landcover']) : SOFT;
     for (const f of fields(b, 0, b.length)) {
       let name = '', extent = 4096; if (f.n === 3) for (const q of fields(b, f.a, f.end)) if (q.n === 1) name = TEXT.decode(b.subarray(q.a, q.end)); else if (q.n === 5) extent = q.v;
-      if (SOFT.has(name) && extent === 4096) { const back = out.i; try { layer(b, f.a, f.end, name, unit, out, wege, kantig); continue; } catch { out.i = back; } }
+      if (dran.has(name) && extent === 4096) { const back = out.i; try { layer(b, f.a, f.end, name, unit, out, wege, kantig, { x, y, z }); if (z >= 13) continue; } catch { out.i = back; } }
       out.raw(b.subarray(f.start, f.end));
     }
     return out.b.slice(0, out.i).buffer;
@@ -285,8 +317,8 @@
   async function load({ url }, abort) {
     const kantig = url.startsWith('kantig:'), u = url.replace(/^\w+:/, 'https:'), had = kept.get(url); if (had) { kept.delete(url); kept.set(url, had); return { data: had.slice(0) }; }
     const r = await fetch(u, { signal: abort.signal }); if (!r.ok && r.status !== 404) throw Error('Kachel ' + r.status);
-    let data = r.ok && r.status !== 204 ? await r.arrayBuffer() : new ArrayBuffer(0); const [, z, y] = /\/(\d+)\/\d+\/(\d+)\.pbf/.exec(u) ?? [];
-    if (z >= 13 && data.byteLength) { try { data = tile(data, +z, +y, kantig); } catch { /* dann eben die ursprüngliche Kachel */ } kept.set(url, data.slice(0)); if (kept.size > 8) kept.delete(kept.keys().next().value); }
+    let data = r.ok && r.status !== 204 ? await r.arrayBuffer() : new ArrayBuffer(0); const [, z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.pbf/.exec(u) ?? [];
+    if (z >= 10 && data.byteLength) { try { data = tile(data, +z, +y, kantig, +x); } catch { /* dann eben die ursprüngliche Kachel */ } kept.set(url, data.slice(0)); if (kept.size > 8) kept.delete(kept.keys().next().value); }
     return { data };
   }
   g.addProtocol?.('weich', load); g.addProtocol?.('kantig', load); // zwei Darstellungen: weich und mit klaren Kanten

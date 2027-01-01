@@ -24,7 +24,7 @@ def web(layers, night):
             if i == "rand-" + kind: p["line-width"] = stops(*(x if k % 2 == 0 else round(x + 2, 1) for k, x in enumerate(w)))
         if night:
             # Dunkle Apple-Farben, in jeder Nähe helle Straßen auf dunklem Grund und zurückhaltende Häuser
-            if i == "land": p["background-color"] = "#2e3b50"
+            if i == "wood": p["fill-color"] = "#24493f"
             if i == "haus": p["fill-color"] = "#3d4d67"
             if i == "haus-3d": p["fill-extrusion-color"] = ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6], 4, "#445571", 30, "#51648a"]
             if i.startswith("rand-"): p["line-color"] = "#253145"
@@ -102,11 +102,29 @@ def web(layers, night):
             for n, z0, z1 in (("haus-gross2", 13.5, 15), ("haus-gross1", 15, 16.1), ("haus-gross0", 16.1, 17.2)):
                 d = json.loads(json.dumps(l)); d.update({"id": n, "source-layer": n[5:], "minzoom": z0, "maxzoom": z1}); d["paint"]["fill-opacity"] = ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14, 1]; res.append(d)
             l["minzoom"] = 17.2
+        if i == "land":
+            # Offenes Land ist ein Hauch grüner als die Stadt. So liegen Höfe zwischen Feldern weich im Bild, Orte heben sich ab.
+            p["background-color"] = "#31504b" if night else "#eceadb"; res.append(l)
+            res.append({"id": "ort", "type": "fill", "source": "map", "source-layer": "landuse", "filter": ["match", ["get", "class"], ["residential", "industrial", "railway", "commercial", "retail"], True, False], "paint": {"fill-color": "#2e3b50" if night else "#f1eee8"}})
+            continue
         res.append(l)
-        if i in ("field", "wood", "park", "cemetery", "water"):
+        if i in ("park", "cemetery", "water"):
             # Ränder von Grün und Wasser laufen weich aus.
             res.append({"id": i + "-rand", "type": "line", "source": "map", "source-layer": l["source-layer"], "minzoom": 14, **({"filter": l["filter"]} if "filter" in l else {}), "layout": {"line-join": "round"},
                         "paint": {"line-color": p["fill-color"], "line-width": stops(14, 2, 16, 7, 18, 16), "line-blur": stops(14, 2, 16, 7, 18, 16), "line-opacity": .8}})
+        if i == "field":
+            # Felder: sechs ruhige Töne von Grün bis Erdbraun, Wiesen bleiben grün. Darüber Furchen und ein feiner Rand.
+            acker = ("#3c6150", "#46634c", "#525f48", "#5a5a47", "#39594f", "#4b5444") if night else ("#dfe9c4", "#e8e9bd", "#eee2b8", "#ead9b4", "#d6e6c3", "#e3dcbb")
+            wiese = ("#3a6552", "#3f6b54", "#365f4f", "#3c6858", "#41674f", "#38624c") if night else ("#d3e9c3", "#cbe5bb", "#d9ecc9", "#cfe7c6", "#dcebc4", "#c8e2b8")
+            je = lambda c: ["match", ["get", "ton"], *(y for n, x in enumerate(c[1:], 1) for y in (n, x)), c[0]]
+            res += [{"id": "felder", "type": "fill", "source": "map", "source-layer": "felder", "paint": {"fill-color": ["match", ["get", "art"], 1, je(wiese), je(acker)]}},
+                    {"id": "furchen", "type": "line", "source": "map", "source-layer": "furchen", "minzoom": 13, "paint": {"line-color": ["match", ["get", "ton"], [2, 3, 5], "#1d2a25" if night else "#b79f6a", "#a9d3a8" if night else "#9db878"], "line-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0, 13.6, .13 if night else .3, 17, .1 if night else .22], "line-width": stops(13, .8, 14, 1.1, 16, 4, 18, 18, 20, 70)}},
+                    {"id": "felder-rand", "type": "line", "source": "map", "source-layer": "felder", "minzoom": 11.5, "layout": {"line-join": "round"}, "paint": {"line-color": "#223a38" if night else "#b9c79a", "line-opacity": ["interpolate", ["linear"], ["zoom"], 11.5, 0, 12.5, .5], "line-width": stops(11.5, .5, 14, 1.2, 17, 3, 20, 9)}}]
+        if i == "wood":
+            # Wald: Schatten am Rand hebt ihn ab, darauf ein Dach aus runden Kronen. Nah heran übernehmen die einzelnen Bäume.
+            k = res.index(l); wald = {"source": "map", "source-layer": l["source-layer"], "filter": l["filter"]}
+            res.insert(k, {"id": "wald-schatten", "type": "line", **wald, "minzoom": 11, "layout": {"line-join": "round"}, "paint": {"line-color": "#101d24" if night else "#7f9a72", "line-opacity": .55 if night else .4, "line-width": stops(11, 1.5, 14, 6, 17, 18), "line-blur": stops(11, 1, 14, 4, 17, 12), "line-translate": [1.5, 2.5], "line-translate-anchor": "viewport"}})
+            res.append({"id": "wald-kronen", "type": "fill", **wald, "minzoom": 11, "paint": {"fill-pattern": "kronen-nacht" if night else "kronen-tag", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0, 12, .85, 15.4, .85, 16.4, .4]}})
         if i == "route":
             line = {"line-cap": "round", "line-join": "round"}
             # Weißer Pfeil auf der Fahrbahn an der nächsten Abbiegung
