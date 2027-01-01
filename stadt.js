@@ -80,7 +80,7 @@ export function ebenen(basis, nacht, raum) {
   linie('route-schein', 'route', { 'line-color': c.schein, 'line-opacity': nacht ? .4 : .25, 'line-width': stufe(1.9, ...plus(2, 5)), 'line-blur': stufe(1.9, ...plus(1.2, 4)) });
   linie('route-casing', 'route', { 'line-color': c.routenrand, 'line-width': stufe(1.9, ...plus(1.16, 2)) });
   linie('route', 'route', { 'line-color': c.route, 'line-width': stufe(1.9, ...ROUTE) });
-  for (const id of ['pfeil-rand', 'pfeil', 'pfeil-spitze', 'target-ring', 'target']) { const l = nimm(id); if (id === 'pfeil-rand') l.paint['line-color'] = '#0c2444'; L.push(l); }
+  for (const id of ['pfeil-rand', 'pfeil', 'target-ring', 'target']) { const l = nimm(id); if (id === 'pfeil-rand') l.paint['line-color'] = '#0c2444'; L.push(l); }
   if (raum) {
     for (const lay of ['baum_wald', 'baum_park']) L.push({ id: 'baum-' + lay, type: 'symbol', source: 'map', 'source-layer': lay, minzoom: 15.4, filter: hat('wood', 'public_park'), layout: { 'icon-image': nacht ? 'laub-nacht' : 'laub-tag', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': stufe(2, 15.4, .3, 16, .42, 17, .78, 20, 6.2) }, paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.4, 0, 15.9, 1] } });
     const koerper = (id, source, lay, farbe, von, bis, o = {}) => L.push({ id, type: 'fill-extrusion', source, ...lay && { 'source-layer': lay }, ...o, paint: { 'fill-extrusion-color': farbe, 'fill-extrusion-base': von, 'fill-extrusion-height': bis, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': o.verlauf ?? false } }), h = ['get', 'h'];
@@ -100,6 +100,7 @@ export function ebenen(basis, nacht, raum) {
   else for (const id of ['street-minor', 'street-major']) { const l = nimm(id); l.paint['text-color'] = nacht ? '#a9b8d2' : '#4a566e'; l.paint['text-halo-color'] = c.grund; l.paint['text-halo-width'] = 1.6; L.push(l); }
   for (const id of ['place', 'stadtteil', 'poi', 'schild-b', 'schild-a']) { const l = nimm(id); if (l.paint['text-halo-color']) l.paint['text-halo-color'] = c.hof; if (id === 'poi') { const f = l.paint['text-color']; for (const a of ['park', 'garden']) { const i = f.indexOf(a); if (i > 0) f[i + 1] = c.gruentext; } } L.push(l); }
   { const l = nimm('ampeln'); if (raum) l.layout['icon-image'] = 'ampel-rund'; L.push(l); }
+  L.push(nimm('pfeil-spitze'));
   // Sprechblase an der nächsten Abbiegung mit Straße oder Ausfahrt
   L.push({ id: 'blase', type: 'symbol', source: 'manoever', minzoom: 13, filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['coalesce', ['get', 't'], ''], '']], layout: { 'text-field': ['get', 't'], 'text-font': ['Karte Bold', 'sans-serif'], 'text-size': 15, 'text-anchor': 'bottom-left', 'text-offset': [1.3, -1.5], 'text-max-width': 30, 'icon-image': 'blase', 'icon-text-fit': 'both', 'text-allow-overlap': true, 'icon-allow-overlap': true, 'text-ignore-placement': true, 'icon-ignore-placement': true }, paint: { 'text-color': '#16344f' } });
   return { layers: L.filter(Boolean), licht: { anchor: 'viewport', position: [1.4, 300, 42], color: '#ffffff', intensity: c.licht } };

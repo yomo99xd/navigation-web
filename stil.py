@@ -63,11 +63,14 @@ def web(layers, night):
                     res.append({"id": f"baum-{cls}-{n}", "type": "circle", "source": "map", "source-layer": lay, "minzoom": 15.2, "filter": ["==", ["get", "class"], cls],
                                 "paint": {"circle-radius": m(rad), "circle-color": col, "circle-blur": blur, "circle-opacity": ["interpolate", ["linear"], ["zoom"], 15.2, 0, 15.8, op], "circle-translate": off(dx, dy), "circle-translate-anchor": "viewport", "circle-pitch-alignment": "viewport"}})
             # Weicher Schatten am Boden, darüber das Haus in drei Lagen: Die oberen sind schmaler und heller, das ergibt eine runde Dachkante.
-            for n, z0, z1 in (("schatten3", 16.1, 24), ("schatten2", 16.1, 24), ("schatten1", 16.1, 24), ("schattenb", 15, 16.1)):
+            for n, z0, z1 in (("schatten1", 16.1, 24), ("schattenb", 15, 16.1)):
                 b = n == "schattenb"
                 res.append({"id": n, "type": "fill", "source": "map", "source-layer": n, "minzoom": z0, "maxzoom": z1,
-                            "paint": {"fill-color": "#0a111c" if night else "#7d7768", "fill-antialias": b, "fill-opacity": (.42 if night else .26) if b else (.2 if night else .13),
+                            "paint": {"fill-color": "#0a111c" if night else "#7d7768", "fill-antialias": b, "fill-opacity": (.42 if night else .26) if b else (.5 if night else .28),
                                       "fill-translate": ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [1, .7]], 19, ["literal", [16, 11]]], "fill-translate-anchor": "viewport"}})
+            schieben = ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [1, .7]], 19, ["literal", [16, 11]]]
+            res.append({"id": "schatten-saum", "type": "line", "source": "map", "source-layer": "schatten1", "minzoom": 16.1, "layout": {"line-join": "round"},
+                        "paint": {"line-color": "#0a111c" if night else "#7d7768", "line-opacity": .62 if night else .34, "line-width": ["interpolate", ["exponential", 2], ["zoom"], 16, 9, 20, 144], "line-blur": ["interpolate", ["exponential", 2], ["zoom"], 16, 6, 20, 96], "line-translate": schieben, "line-translate-anchor": "viewport"}})
             h = ["+", ["coalesce", ["get", "render_height"], 6], ["coalesce", ["get", "dh"], 0]]; cut = ["min", 1.5, ["*", .25, h]]
             low = ["coalesce", ["get", "render_min_height"], 0]
             # Beim Herauszoomen werden Häuser höher gezeichnet, niedrige am stärksten, damit sie nicht zu Krümeln schrumpfen.
@@ -135,6 +138,8 @@ def web(layers, night):
                     {"id": "pfeil-spitze", "type": "symbol", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "Point"],
                      "layout": {"icon-image": "spitze", "icon-rotate": ["get", "h"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True,
                                 "icon-size": stops(14.5, .4, 16, .72, 17, 1.1, 18, 1.8, 20, 6)}}]
+    # Die Pfeilspitze liegt über den Straßennamen. So bekommt sie zuerst Platz und Namen weichen aus.
+    k = next(x for x in res if x["id"] == "pfeil-spitze"); res.remove(k); k["layout"]["icon-ignore-placement"] = False; res.append(k)
     return res
 for n in ("night", "day"):
     s = json.load(open(f"{sys.argv[1]}/{n}.json"))

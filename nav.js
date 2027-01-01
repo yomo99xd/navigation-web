@@ -55,22 +55,23 @@ export class Line {
   }
 }
 
-/** Geschwungene Fassung der Route zum Zeichnen. Gerechnet wird weiter mit der genauen Linie, `s` rechnet Strecken um. */
+/** Geschwungene Fassung der Route zum Zeichnen. Gerechnet wird weiter mit der genauen Linie, `s` rechnet Strecken um.
+    Jeder Punkt in einer Kurve ist das gewichtete Mittel seiner Nachbarschaft. So verschwinden auch kleine Zacken, etwa an Kreiseln. */
 export class Soft {
-  constructor(line, reach = 26, dev = 2.5) {
-    const p = line.p, out = [p[0]], marks = [[0, 0]], m = EARTH * RAD;
-    for (let i = 1; i < p.length - 1; i++) {
-      const v = p[i], k = Math.cos(v[1] * RAD), la = line.c[i] - line.c[i - 1], lb = line.c[i + 1] - line.c[i];
-      const A = [(p[i - 1][0] - v[0]) * k * m, (p[i - 1][1] - v[1]) * m], C = [(p[i + 1][0] - v[0]) * k * m, (p[i + 1][1] - v[1]) * m];
-      const turn = Math.PI - Math.acos(clamp((A[0] * C[0] + A[1] * C[1]) / Math.max(1e-9, Math.hypot(...A) * Math.hypot(...C)), -1, 1));
-      const c = turn > .07 ? Math.min(reach, .45 * la, .45 * lb, 2 * dev / Math.sin(turn / 2)) : 0;
-      if (c < .4) { marks.push([line.c[i], out.length]); out.push(v); continue; }
-      const a = line.at(line.c[i] - c), b = line.at(line.c[i] + c), n = clamp(Math.round(turn / .2), 2, 8);
-      for (let j = 0; j <= n; j++) { const t = j / n, u = 1 - t; if (!j || j === n) marks.push([line.c[i] + (j ? c : -c), out.length]); out.push([0, 1].map(x => u * u * a[x] + 2 * u * t * v[x] + t * t * b[x])); }
+  constructor(line, weit = 13) {
+    const L = line.length, at = [0], add = d => { if (d > at.at(-1) + .8 && d < L - .4) at.push(d); }, m = EARTH * RAD; let bis = 0;
+    for (let i = 1; i < line.p.length - 1; i++) {
+      const v = line.p[i], k = Math.cos(v[1] * RAD), A = [(v[0] - line.p[i - 1][0]) * k * m, (v[1] - line.p[i - 1][1]) * m], C = [(line.p[i + 1][0] - v[0]) * k * m, (line.p[i + 1][1] - v[1]) * m];
+      const turn = Math.acos(clamp((A[0] * C[0] + A[1] * C[1]) / Math.max(1e-9, Math.hypot(...A) * Math.hypot(...C)), -1, 1)), c = line.c[i];
+      if (turn > .05) { for (let d = Math.max(bis, c - weit - 2); d <= c + weit + 2; d += 2) add(d); bis = c + weit + 2; } else add(c);
     }
-    marks.push([line.length, out.length]); out.push(p.at(-1));
-    const sum = [0]; for (let i = 1; i < out.length; i++) sum.push(sum[i - 1] + dist(out[i - 1], out[i]));
-    this.line = new Line(out); this.from = marks.map(x => x[0]); this.to = marks.map(x => sum[x[1]]);
+    const out = at.map(d => {
+      const r = Math.min(weit, d, L - d); if (r < .5) return line.at(d); let x = 0, y = 0, n = 0;
+      for (let j = -5; j <= 5; j++) { const w = Math.exp(-((j / 2.4) ** 2)), q = line.at(d + j / 5 * r); x += w * q[0]; y += w * q[1]; n += w; }
+      return [x / n, y / n];
+    });
+    at.push(L); out.push(line.p.at(-1)); const sum = [0]; for (let i = 1; i < out.length; i++) sum.push(sum[i - 1] + dist(out[i - 1], out[i]));
+    this.line = new Line(out); this.from = at; this.to = sum;
   }
   s(d) {
     const f = this.from, t = this.to; if (d <= 0) return 0; if (d >= f.at(-1)) return this.line.length;

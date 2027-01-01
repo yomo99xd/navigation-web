@@ -158,7 +158,7 @@
       if (!kantig) schreibe('building', sammle(() => true, e => e.round, haus), eigen);
       // Zwei schmalere Lagen oben lassen flache Dachkanten rund wirken.
       if (!kantig) for (const [n, d] of [['dach1', .45], ['dach2', 1.2]]) schreibe(n, sammle(e => !spitz(e) && e.a > 30, e => [e.round[0], ...e.round.slice(1).filter(r => Math.abs(area(r)) > 30 * m2)].map(r => inset(r, d * unit)), haus), eigen);
-      if (!kantig) dach('first', 8, () => .35);
+      if (!kantig) dach('first', 12, () => .35);
       // Beim Herauszoomen wachsen die Häuser in drei Stufen, kleine am stärksten, aber nie in die Straße oder in den Nachbarn hinein.
       const klein = e => Math.max(0, Math.min(1, (Math.log(1600) - Math.log(Math.max(e.a, 1))) / (Math.log(1600) - Math.log(200))));
       const wuchs = (k, g, eng) => e => Math.max(.5, Math.min(g + (k - g) * klein(e), e.platz * eng + .4));
@@ -167,8 +167,8 @@
         schreibe(n, sammle(e => e.block, e => e.block, haus), eigen); if (kantig) continue; schreibe(n + 'd', sammle(e => e.block && !spitz(e), e => e.block.map(r => inset(r, rund * unit * e.s)), haus), eigen); dach(n + 'f', steps, size);
         if (n === 'gross1') schreibe('schattenb', sammle(e => e.block, e => [inset(e.block[0], -2 * unit * e.s)], () => []));
       }
-      // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
-      if (!kantig) for (const [n, d] of [['schatten1', 1], ['schatten2', 2.4], ['schatten3', 4]]) schreibe(n, sammle(e => e.a > 12, e => [inset(e.rough, -d * unit * e.s)], () => []));
+      // Grundriss für den Schatten. Den weichen Rand zeichnet der Stil als verwischte Linie.
+      if (!kantig) schreibe('schatten1', sammle(e => e.a > 12, e => [inset(e.rough, -.6 * unit * e.s)], () => []));
     } else if (name === 'transportation') {
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
       const ends = new Map(), add = v => { const k = key(v[0], v[1]); ends.set(k, (ends.get(k) ?? 0) + 1); }; for (const e of list) if (e.type === 2) for (const r of e.parts) { add(r[0]); add(r.at(-1)); }

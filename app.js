@@ -48,7 +48,7 @@ function style() {
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: true }, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -380,8 +380,10 @@ function begin(r, simulate) {
   options = null; back = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
   begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
-    ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain').then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
+    nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain')).then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
 }
+/** Der Dienst ist manchmal kurz überlastet. Ohne zweiten Versuch fehlte das Tempolimit die ganze Fahrt. */
+const nochmal = async (f, n = 3) => { for (let i = 1; ; i++) try { return await f(); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 4000 * i)); } };
 const follow0 = () => { free = 0; moved = false; drawn = ''; B.classList.remove('hand'); };
 function signalsNear(d) {
   const r = route; if (signalsTo >= r.line.length || d < signalsTo - 3000) return; const from = signalsTo; signalsTo = Math.min(r.line.length, from + N.CHUNK);
@@ -541,3 +543,10 @@ SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Dunkelmodus-Erweiterungen färben die Bedienung um, obwohl sie schon dunkel ist. Die Seite bittet sie, das zu lassen. Klappt es nicht, erfährt man, woran es liegt.
+setTimeout(() => {
+  const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:0;height:0;color:#fff;background-color:#fff'; e.className = 'probe'; B.append(e); setTimeout(() => {
+    const c = getComputedStyle(e), fremd = c.backgroundColor !== 'rgb(255, 255, 255)' || c.color !== 'rgb(255, 255, 255)' || c.filter !== 'none' || getComputedStyle(document.documentElement).filter !== 'none'; e.remove();
+    if (fremd) toast('Eine Dunkelmodus-Erweiterung in Safari verfälscht die Farben. Tippe links in der Adressleiste auf das Puzzle-Symbol und schalte sie für diese Seite aus.', 15e3);
+  }, 1500);
+}, 12e3);
