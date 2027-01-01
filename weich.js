@@ -68,8 +68,17 @@
     });
   }
   const key = (x, y) => (x + 65536) * 262144 + y + 65536;
+  const mische = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const mitte = r => { let x = 0, y = 0; for (const v of r) x += v[0], y += v[1]; return [x / r.length, y / r.length]; };
+  /** Gedrehtes Rechteck um ein Haus, ausgerichtet an seiner längsten Wand: Mitte, Richtung, halbe Länge und halbe Breite. */
+  function rahmen(r) {
+    let best = 0, ux = 1, uy = 0; for (let i = 0, n = r.length; i < n; i++) { const a = r[i], b = r[(i + 1) % n], x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y; if (l > best) { best = l; ux = x / Math.sqrt(l); uy = y / Math.sqrt(l); } }
+    let p0 = 1e9, p1 = -1e9, q0 = 1e9, q1 = -1e9; for (const v of r) { const p = v[0] * ux + v[1] * uy, q = v[1] * ux - v[0] * uy; if (p < p0) p0 = p; if (p > p1) p1 = p; if (q < q0) q0 = q; if (q > q1) q1 = q; }
+    let L = (p1 - p0) / 2, B = (q1 - q0) / 2; const p = (p0 + p1) / 2, q = (q0 + q1) / 2, c = [p * ux - q * uy, p * uy + q * ux]; if (B > L) { [L, B] = [B, L]; [ux, uy] = [-uy, ux]; } return { c, ux, uy, L, B };
+  }
+  const platte = (f, p0, p1, q0, q1) => [[p0, q0], [p1, q0], [p1, q1], [p0, q1]].map(([p, q]) => [f.c[0] + p * f.ux - q * f.uy, f.c[1] + p * f.uy + q * f.ux]);
 
-  function layer(b, a, end, name, unit, out) { // unit = Rastereinheiten je Meter
+  function layer(b, a, end, name, unit, out, wege) { // unit = Rastereinheiten je Meter
     const list = [], rest = []; let version = null;
     for (const f of fields(b, a, end)) {
       if (f.n === 2) { const e = { tags: [], type: 0, geo: null }; for (const q of fields(b, f.a, f.end)) if (q.n === 3) e.type = q.v; else if (q.n === 4) e.geo = q; else e.tags.push(b.subarray(q.start, q.end)); if (e.geo) { e.parts = decode(b, e.geo.a, e.geo.end, e.type === 3); list.push(e); } }
@@ -84,23 +93,72 @@
       out.part(3, o.done);
     };
     if (name === 'building') {
-      // Ecken, an denen ein Nachbarhaus anschließt, bleiben stehen. So bleiben Häuserzeilen geschlossen.
-      const seen = new Map(); list.forEach((e, i) => { for (const r of e.parts) for (const v of r) { const k = key(v[0], v[1]), s = seen.get(k); seen.set(k, s === undefined || s === i ? i : -1); } });
-      for (const e of list) e.round = e.type === 3 ? e.parts.map(r => { const s = Math.min(1, Math.sqrt(Math.abs(area(r))) / unit / 12); return soft(r, true, 5 * s * unit, v => seen.get(key(v[0], v[1])) === -1 ? 0 : 1.5 * unit, .25, .45); }) : e.parts;
-      write('building', e => e.round);
-      // Zwei schmalere Lagen oben lassen die Dachkante rund wirken.
-      // Eine Form kann viele Häuser enthalten: Außenringe laufen andersherum als Löcher. Kleine Häuser fallen samt Löchern weg.
-      const pick = (rings, min, hole) => { const s = Math.sign(area(rings[0] ?? [])); let keep = false; return rings.filter(r => { const a = area(r) * s / unit / unit; if (a > 0) return keep = a > min; return keep && -a > hole; }); };
-      const top = d => e => e.type === 3 ? pick(e.round, 30, 30).map(r => inset(r, d * unit)) : null;
-      write('dach1', top(.45)); write('dach2', top(1.2));
-      // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
-      for (const e of list) if (e.type === 3) e.rough = e.parts.map(r => soft(r, true, 4 * unit, () => 1.5 * unit, .5, 1));
-      for (const [n, d] of [['schatten1', .6], ['schatten2', 1.8], ['schatten3', 3.2]]) write(n, e => e.type === 3 && Math.abs(area(e.rough[0])) > 12 * unit * unit ? e.rough.map(r => inset(r, -d * unit)) : null);
-      // Weiter weg stehen größere Blöcke: Winziges fällt weg, der Rest wächst und verschmilzt mit den Nachbarn.
-      for (const [n, d, min, dach] of [['gross1', 2, 30, 1.6], ['gross2', 4.5, 50, 2.6]]) {
-        write(n, e => e.type === 3 ? e.block = pick(e.rough, min, 260).map(r => inset(r, -d * unit)) : null);
-        write(n + 'd', e => e.type === 3 ? e.block.map(r => inset(r, dach * unit)) : null);
+      // Kachel und Karte fassen viele Häuser zu einer Form zusammen. Hier wird jedes wieder einzeln behandelt: Außenringe laufen andersherum als Löcher.
+      const E = 4096 * SCALE, m2 = unit * unit, keys = [], values = [], houses = [];
+      for (const r of rest) { const p = { i: 0 }, n = Math.floor(varint(r, p) / 8); if (n === 15) continue; const l = varint(r, p); if (n === 3) keys.push(TEXT.decode(r.subarray(p.i, p.i + l))); else { let v = null; for (const q of fields(r, p.i, r.length)) { const d = new DataView(r.buffer, r.byteOffset); v = q.n === 2 ? d.getFloat32(q.a, true) : q.n === 3 ? d.getFloat64(q.a, true) : q.n === 4 || q.n === 5 ? q.v : q.n === 6 ? (q.v % 2 ? -(q.v + 1) / 2 : q.v / 2) : null; } values.push(v); } }
+      const hk = keys.indexOf('render_height');
+      for (const e of list) {
+        if (e.type !== 3 || !e.parts.length) continue; let tags = new Uint8Array(0), h = 6; for (const t of e.tags) for (const q of fields(t, 0, t.length)) if (q.n === 2) { tags = t.subarray(q.a, q.end); const p = { i: 0 }; while (p.i < tags.length) { const k = varint(tags, p), v = varint(tags, p); if (k === hk) h = values[v] ?? 6; } }
+        const s = Math.sign(area(e.parts[0])) || 1; let cur = null;
+        for (const r of e.parts) { const a = area(r) * s / m2; if (r.length < 3) continue; if (a > 0) houses.push(cur = { ring: r, holes: [], a, tags, h, s }); else if (cur) cur.holes.push(r); }
       }
+      // Ecken, an denen ein Nachbarhaus anschließt, bleiben stehen. So bleiben Häuserzeilen geschlossen.
+      const seen = new Map(); houses.forEach((e, i) => { for (const v of e.ring) { const k = key(v[0], v[1]), s = seen.get(k); seen.set(k, s === undefined || s === i ? i : -1); } });
+      const fest = v => seen.get(key(v[0], v[1])) === -1, cell = 40 * unit, grid = new Map(), at = (x, y) => Math.floor(x / cell) * 4096 + Math.floor(y / cell);
+      for (const e of houses) {
+        e.c = mitte(e.ring); e.r = Math.sqrt(e.a) / 2; e.rand = e.ring.some(v => v[0] <= 0 || v[1] <= 0 || v[0] >= E || v[1] >= E); e.zeile = e.ring.some(fest);
+        const k = at(e.c[0], e.c[1]), l = grid.get(k); if (l) l.push(e); else grid.set(k, [e]);
+        // Jedes Haus bekommt feste Zufallszahlen aus seiner Lage. An Kachelrändern bleibt es neutral, damit beide Hälften zusammenpassen.
+        const z = (n) => mische(Math.round(e.c[0] / 2) + n * 17, Math.round(e.c[1] / 2) - n * 31); e.ton = e.rand ? 0 : Math.floor(z(1) * 8); e.dh = e.rand ? 1 : Math.floor(z(2) * 4);
+        const f = rahmen(e.ring), voll = e.a * m2 / (4 * f.L * f.B); e.f = f; e.dach = e.rand || e.holes.length ? '' : e.a < 420 && e.a > 34 && e.h < 15 && voll > .74 && !(e.zeile && e.a < 60) ? (z(3) < .62 ? 'giebel' : z(3) < .84 ? 'walm' : '') : e.a > 420 && voll > .7 ? (e.a > 1100 ? (z(3) < .6 ? 'hallen' : '') : z(3) < .55 ? 'aufbau' : '') : '';
+      }
+      // Platz bis zum nächsten Haus und bis zur nächsten Straße: So weit darf ein Haus beim Herauszoomen wachsen.
+      for (const e of houses) {
+        e.platz = 99; if (e.rand) { e.platz = .8; continue; }
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          const k = at(e.c[0] + i * cell, e.c[1] + j * cell);
+          for (const o of grid.get(k) ?? []) if (o !== e && o.a > 25) e.platz = Math.min(e.platz, Math.hypot(o.c[0] - e.c[0], o.c[1] - e.c[1]) / unit / 2 - (e.r + o.r) / 2 * 1.02);
+          for (const q of wege.get(k) ?? []) { const x = q[0] - e.c[0], y = q[1] - e.c[1], l = Math.hypot(x, y) / unit || 1, p = Math.abs(x * e.f.ux + y * e.f.uy) / unit / l, t = Math.sqrt(1 - p * p); e.platz = Math.min(e.platz, l - Math.min(e.f.L / unit / Math.max(p, .01), e.f.B / unit / Math.max(t, .01)) - 4); }
+        }
+      }
+      const schreibe = (title, groups, extra = []) => { // extra = zusätzliche Eigenschaften [Name, Werte]
+        const o = new Out(Math.max(4096, end - a)); o.part(1, ENC.encode(title)); for (const r of rest) o.raw(r); let nv = values.length; const from = [];
+        for (const [k, vs] of extra) { o.part(3, ENC.encode(k)); from.push(nv); nv += vs.length; for (const v of vs) { const b = new Uint8Array(9); b[0] = 25; new DataView(b.buffer).setFloat64(1, v, true); o.part(4, b); } }
+        o.int(40); o.int(E);
+        for (const g of groups.values()) { const geo = encode(g.rings, 3); if (!geo.length) continue; const t = new Out(g.tags.length + 16); t.raw(g.tags); g.set.forEach((v, i) => { t.int(keys.length + i); t.int(from[i] + v); }); const f = new Out(geo.length + 64); f.part(2, t.done); f.int(24); f.int(3); f.part(4, geo); o.part(2, f.done); }
+        out.part(3, o.done);
+      };
+      const TON = ['ton', [0, 1, 2, 3, 4, 5, 6, 7]], DH = ['dh', [-.6, .3, 1.3, 2.4]], names = new Map(), nr = t => { const k = t.join(); let n = names.get(k); if (n === undefined) names.set(k, n = names.size); return n; };
+      for (const e of houses) e.nr = nr(e.tags);
+      const sammle = (ok, rings, set) => { const g = new Map(); for (const e of houses) { if (!ok(e)) continue; const s = set(e), k = e.nr + '|' + s.join(); let x = g.get(k); if (!x) g.set(k, x = { tags: e.tags, set: s, rings: [] }); for (const r of rings(e)) x.rings.push(r); } return g; };
+      const haus = e => [e.ton, e.dh], eigen = [TON, DH];
+      /** Dach aus schmalen Stufen, links und rechts vom First verschieden hell. Große Bauten tragen Aufbauten oder Oberlichter. */
+      const dach = (title, n, size) => {
+        const g = new Map(), add = (e, st, hell, ring) => { const k = e.nr + '|' + e.ton + '|' + e.dh + '|' + st + '|' + hell; let x = g.get(k); if (!x) g.set(k, x = { tags: e.tags, set: [e.ton, e.dh, st, hell], rings: [] }); x.rings.push(e.s * area(ring) < 0 ? ring.reverse() : ring); };
+        for (const e of houses) {
+          if (!e.dach || e.a < (n < 3 ? 60 : 0)) continue; const d = size(e) * unit, f = e.f, L = f.L + d, B = f.B + d, licht = f.ux * .55 - f.uy * .83 > 0 ? 1 : 0;
+          if (e.dach === 'giebel' || e.dach === 'walm') for (let k = 0; k < n; k++) { const b = B * (1 - (k + .35) / (n + .1)), l = L - (e.dach === 'walm' ? .85 : .16) * (B - b) - .25 * unit, t = Math.round(k * 4 / n); add(e, t, licht ? 1 : 0, platte(f, -l, l, -b, 0)); add(e, t, licht ? 0 : 1, platte(f, -l, l, 0, b)); }
+          else if (e.dach === 'aufbau') add(e, 1, 1, platte(f, -L * (.15 + .1 * e.dh), L * .5, -B * .45, B * .4));
+          else { const z = Math.max(2, Math.min(5, Math.round(L / unit / 14))); for (let k = 0; k < z; k++) { const p = L * ((k + .5) / z * 1.7 - .85); add(e, 0, 1, platte(f, p - 1.6 * unit, p + 1.6 * unit, -B * .72, B * .72)); } }
+        }
+        schreibe(title, g, [TON, DH, ['st', [0, 1, 2, 3, 4]], ['hell', [0, 1]]]);
+      };
+      const spitz = e => e.dach === 'giebel' || e.dach === 'walm', big = (e, h) => e.holes.filter(r => Math.abs(area(r)) > h * m2);
+      for (const e of houses) { const s = Math.min(1, e.r / 6); e.round = [e.ring, ...e.holes].map(r => soft(r, true, 5 * s * unit, v => fest(v) ? 0 : (spitz(e) ? .7 : 1.5) * unit, .25, .45)); e.rough = soft(e.ring, true, 4 * unit, () => 1.5 * unit, .5, 1); }
+      schreibe('building', sammle(() => true, e => e.round, haus), eigen);
+      // Zwei schmalere Lagen oben lassen flache Dachkanten rund wirken.
+      for (const [n, d] of [['dach1', .45], ['dach2', 1.2]]) schreibe(n, sammle(e => !spitz(e) && e.a > 30, e => [e.round[0], ...e.round.slice(1).filter(r => Math.abs(area(r)) > 30 * m2)].map(r => inset(r, d * unit)), haus), eigen);
+      dach('first', 4, () => .35);
+      // Beim Herauszoomen wachsen die Häuser in drei Stufen, kleine am stärksten, aber nie in die Straße oder in den Nachbarn hinein.
+      const klein = e => Math.max(0, Math.min(1, (Math.log(1600) - Math.log(Math.max(e.a, 1))) / (Math.log(1600) - Math.log(200))));
+      const wuchs = (k, g, eng) => e => Math.max(.5, Math.min(g + (k - g) * klein(e), e.platz * eng + .4));
+      for (const [n, k, g, eng, min, rund, steps] of [['gross0', 2.6, .6, .8, 18, .9, 4], ['gross1', 5.5, 1.6, .95, 28, 1.3, 3], ['gross2', 9, 3.6, 1.25, 45, 2.4, 2]]) {
+        const size = wuchs(k, g, eng), ring = e => [inset(e.rough, -size(e) * unit * e.s), ...big(e, 260).map(r => inset(r, -size(e) * unit * e.s))]; for (const e of houses) e.block = e.a > min ? ring(e) : null;
+        schreibe(n, sammle(e => e.block, e => e.block, haus), eigen); schreibe(n + 'd', sammle(e => e.block && !spitz(e), e => e.block.map(r => inset(r, rund * unit * e.s)), haus), eigen); dach(n + 'f', steps, size);
+        if (n === 'gross1') schreibe('schattenb', sammle(e => e.block, e => [inset(e.block[0], -2 * unit * e.s)], () => []));
+      }
+      // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
+      for (const [n, d] of [['schatten1', 1], ['schatten2', 2.4], ['schatten3', 4]]) schreibe(n, sammle(e => e.a > 12, e => [inset(e.rough, -d * unit * e.s)], () => []));
     } else if (name === 'transportation') {
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
       const ends = new Map(), add = v => { const k = key(v[0], v[1]); ends.set(k, (ends.get(k) ?? 0) + 1); }; for (const e of list) if (e.type === 2) for (const r of e.parts) { add(r[0]); add(r.at(-1)); }
@@ -122,13 +180,30 @@
     }
     return pts;
   }
+  /** Punkte entlang der Straßen, nach Feldern von 40 Metern sortiert. Wege, Zufahrten und Gleise zählen nicht. */
+  function strassen(b, unit) {
+    const grid = new Map(), cell = 40 * unit, step = 9 * unit;
+    try {
+      for (const f of fields(b, 0, b.length)) {
+        if (f.n !== 3) continue; const all = [...fields(b, f.a, f.end)], n = all.find(q => q.n === 1); if (!n || TEXT.decode(b.subarray(n.a, n.end)) !== 'transportation') continue;
+        const keys = all.filter(q => q.n === 3).map(q => TEXT.decode(b.subarray(q.a, q.end))), vals = all.filter(q => q.n === 4).map(q => { for (const x of fields(b, q.a, q.end)) if (x.n === 1) return TEXT.decode(b.subarray(x.a, x.end)); return null; }), ck = keys.indexOf('class');
+        for (const e of all) {
+          if (e.n !== 2) continue; let type = 0, geo = null, cls = ''; for (const q of fields(b, e.a, e.end)) if (q.n === 3) type = q.v; else if (q.n === 4) geo = q; else if (q.n === 2) { const p = { i: q.a }; while (p.i < q.end) { const k = varint(b, p), v = varint(b, p); if (k === ck) cls = vals[v]; } }
+          if (type !== 2 || !geo || !/^(motorway|trunk|primary|secondary|tertiary|minor)$/.test(cls)) continue;
+          for (const r of decode(b, geo.a, geo.end, false)) for (let i = 1; i < r.length; i++) { const p = r[i - 1], q = r[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(l / step)); for (let t = 0; t <= m; t++) { const c = [p[0] + (q[0] - p[0]) * t / m, p[1] + (q[1] - p[1]) * t / m], k = Math.floor(c[0] / cell) * 4096 + Math.floor(c[1] / cell), g = grid.get(k); if (g) g.push(c); else grid.set(k, [c]); } }
+        }
+      }
+    } catch { /* ohne Straßen wachsen Häuser nur bis zum Nachbarn */ }
+    return grid;
+  }
   const SOFT = new Set(['building', 'transportation', 'landcover', 'landuse', 'park', 'water', 'waterway']);
   function tile(buffer, z, y) {
     const b = new Uint8Array(buffer), out = new Out(b.length * 2), n = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n)));
     const unit = 4096 * SCALE / (40075016.7 * Math.cos(lat) / n);
+    const wege = strassen(b, unit);
     for (const f of fields(b, 0, b.length)) {
       let name = '', extent = 4096; if (f.n === 3) for (const q of fields(b, f.a, f.end)) if (q.n === 1) name = TEXT.decode(b.subarray(q.a, q.end)); else if (q.n === 5) extent = q.v;
-      if (SOFT.has(name) && extent === 4096) { const back = out.i; try { layer(b, f.a, f.end, name, unit, out); continue; } catch { out.i = back; } }
+      if (SOFT.has(name) && extent === 4096) { const back = out.i; try { layer(b, f.a, f.end, name, unit, out, wege); continue; } catch { out.i = back; } }
       out.raw(b.subarray(f.start, f.end));
     }
     return out.b.slice(0, out.i).buffer;

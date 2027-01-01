@@ -63,30 +63,42 @@ def web(layers, night):
                     res.append({"id": f"baum-{cls}-{n}", "type": "circle", "source": "map", "source-layer": lay, "minzoom": 15.2, "filter": ["==", ["get", "class"], cls],
                                 "paint": {"circle-radius": m(rad), "circle-color": col, "circle-blur": blur, "circle-opacity": ["interpolate", ["linear"], ["zoom"], 15.2, 0, 15.8, op], "circle-translate": off(dx, dy), "circle-translate-anchor": "viewport", "circle-pitch-alignment": "viewport"}})
             # Weicher Schatten am Boden, darüber das Haus in drei Lagen: Die oberen sind schmaler und heller, das ergibt eine runde Dachkante.
-            for n in (3, 2, 1):
-                res.append({"id": f"schatten{n}", "type": "fill", "source": "map", "source-layer": f"schatten{n}", "minzoom": 15,
-                            "paint": {"fill-color": "#0a111c" if night else "#7d7768", "fill-antialias": False, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, .2 if night else .13],
+            for n, z0, z1 in (("schatten3", 16.1, 24), ("schatten2", 16.1, 24), ("schatten1", 16.1, 24), ("schattenb", 15, 16.1)):
+                b = n == "schattenb"
+                res.append({"id": n, "type": "fill", "source": "map", "source-layer": n, "minzoom": z0, "maxzoom": z1,
+                            "paint": {"fill-color": "#0a111c" if night else "#7d7768", "fill-antialias": b, "fill-opacity": (.42 if night else .26) if b else (.2 if night else .13),
                                       "fill-translate": ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [1, .7]], 19, ["literal", [16, 11]]], "fill-translate-anchor": "viewport"}})
-            h = ["coalesce", ["get", "render_height"], 6]; cut = ["min", 1.5, ["*", .25, h]]
+            h = ["+", ["coalesce", ["get", "render_height"], 6], ["coalesce", ["get", "dh"], 0]]; cut = ["min", 1.5, ["*", .25, h]]
             low = ["coalesce", ["get", "render_min_height"], 0]
             # Beim Herauszoomen werden Häuser höher gezeichnet, niedrige am stärksten, damit sie nicht zu Krümeln schrumpfen.
             tall = lambda v, k: ["+", v, ["*", k - 1, ["min", v, 24]]]
-            grow = lambda v: ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14, tall(v, 3), 15, tall(v, 2.3), 16, tall(v, 1.5), 17, v]
-            col = (("#44546f", "#50638a"), ("#4a5b78", "#566a92"), ("#50627f", "#5c719a")) if night else (("#dcd8cf", "#cfcbc1"), ("#e4e0d8", "#d8d4cb"), ("#ebe8e1", "#e0dcd4"))
-            base = l
-            for n, (t0, t1), (c0, c1), lay, (z0, z1) in (("haus-3d", (1, None), col[0], "building", (16.1, 24)), ("dach1", (1, .4), col[1], "dach1", (16.1, 24)), ("dach2", (.4, 0), col[2], "dach2", (16.1, 24)),
-                                               ("gross1", (1, None), col[0], "gross1", (15, 16.1)), ("gross1d", (1, 0), col[2], "gross1d", (15, 16.1)), ("gross2", (1, None), col[0], "gross2", (13.5, 15)), ("gross2d", (1, 0), col[2], "gross2d", (13.5, 15))):
-                d = json.loads(json.dumps(base)); d["id"] = n; d["source-layer"] = lay; d["minzoom"] = z0; d["maxzoom"] = z1; q = d["paint"]
-                at = lambda f: ["-", h, ["*", f, cut]]
-                q["fill-extrusion-base"] = grow(low if t1 is None else at(t0)); q["fill-extrusion-height"] = grow(at(t0) if t1 is None else at(t1))
-                q["fill-extrusion-color"] = ["interpolate", ["linear"], h, 4, c0, 30, c1]; q["fill-extrusion-opacity"] = 1; q["fill-extrusion-vertical-gradient"] = t1 is None
-                res.append(d)
+            STUFEN = ((13.5, 0), (14, 3.4), (15, 2.7), (16, 1.9), (17, 1.25), (18, 1))
+            grow = lambda v, plus=None: ["interpolate", ["linear"], ["zoom"], *(y for z, k in STUFEN for y in (z, 0 if not k else tall(v, k) if plus is None else ["+", tall(v, k), ["*", plus, .85 * k]]))]
+            # Acht leise Farbtöne für Wände und Dächer. Hohe Häuser sind etwas heller.
+            ton = lambda c: ["match", ["coalesce", ["get", "ton"], 0], *(y for n, x in enumerate(c[1:], 1) for y in (n, x)), c[0]]
+            wand = ("#44546f", "#4a5672", "#4d5470", "#425770", "#52617c", "#3d4c66", "#494f6c", "#465b73") if night else ("#dcd8cf", "#e0d6ca", "#ded2c8", "#d3d5d2", "#e6e2da", "#cfcac0", "#dbd3cd", "#d5d8d0")
+            hoch = ("#50638a", "#586589", "#5b6288", "#4e6789", "#62739a", "#495b7f", "#575d85", "#526b8c") if night else ("#cfcbc1", "#d3c9bd", "#d1c5bb", "#c6c8c5", "#d9d5cd", "#c2bdb3", "#cec6c0", "#c8cbc3")
+            flach = ("#50627f", "#576580", "#5b627f", "#4d6680", "#61718c", "#485975", "#565c7b", "#516982") if night else ("#ebe8e1", "#ece4da", "#eae0d8", "#e2e4e2", "#f1eee8", "#dedad1", "#e8e1dc", "#e3e6df")
+            dunkel = ("#4a5c7c", "#5d5a74", "#665a6c", "#486374", "#5a6a86", "#414f6b", "#57547a", "#4d6a78") if night else ("#cbc4b8", "#cfae9c", "#c9a18d", "#b9bfc0", "#d6cfc4", "#b5aea3", "#ccb5aa", "#bcc4b8")
+            hell = ("#64789c", "#7a7490", "#857487", "#618093", "#7888a6", "#586a8a", "#726e98", "#678896") if night else ("#e0dacf", "#e6c8b7", "#e1bba8", "#d2d8d9", "#ebe5db", "#ccc5ba", "#e3cec4", "#d5ddd1")
+            base = l; seite = ["interpolate", ["linear"], h, 4, ton(wand), 30, ton(hoch)]; st = ["get", "st"]
+            first = ["case", ["==", ["get", "hell"], 1], ton(hell), ton(dunkel)]
+            for (name, rund, spitze), (z0, z1) in ((("building", ("dach1", "dach2"), "first"), (17.2, 24)), (("gross0", ("gross0d",), "gross0f"), (16.1, 17.2)), (("gross1", ("gross1d",), "gross1f"), (15, 16.1)), (("gross2", ("gross2d",), "gross2f"), (13.5, 15))):
+                lagen = [("haus-3d" if name == "building" else name, name, seite, 1, None)] + ([(rund[0], rund[0], ton(flach), 1, .4), (rund[1], rund[1], ton(flach), .4, 0)] if len(rund) == 2 else [(rund[0], rund[0], ton(flach), 1, 0)]) + [(spitze, spitze, first, None, None)]
+                for n, lay, farbe, t0, t1 in lagen:
+                    d = json.loads(json.dumps(base)); d.update({"id": n, "source-layer": lay, "minzoom": z0, "maxzoom": z1}); q = d["paint"]; at = lambda f: ["-", h, ["*", f, cut]]
+                    if t0 is None: q["fill-extrusion-base"] = grow(at(1), st); q["fill-extrusion-height"] = grow(at(1), ["+", st, 1])
+                    else: q["fill-extrusion-base"] = grow(low if t1 is None else at(t0)); q["fill-extrusion-height"] = grow(at(t0) if t1 is None else at(t1))
+                    q["fill-extrusion-color"] = farbe; q["fill-extrusion-opacity"] = 1; q["fill-extrusion-vertical-gradient"] = t1 is None and t0 is not None
+                    res.append(d)
             continue
         if i.startswith("rand-"): p["line-blur"] = 1.2
         if i == "haus":
-            for n, z0, z1 in (("haus-gross2", 13.5, 15), ("haus-gross1", 15, 16.1)):
+            c = ("#3d4d67", "#435069", "#464e67", "#3b5068", "#485771", "#384760", "#424965", "#3f5369") if night else ("#dcd8cf", "#e0d6ca", "#ded2c8", "#d3d5d2", "#e6e2da", "#cfcac0", "#dbd3cd", "#d5d8d0")
+            p["fill-color"] = ["match", ["coalesce", ["get", "ton"], 0], *(y for n, x in enumerate(c[1:], 1) for y in (n, x)), c[0]]
+            for n, z0, z1 in (("haus-gross2", 13.5, 15), ("haus-gross1", 15, 16.1), ("haus-gross0", 16.1, 17.2)):
                 d = json.loads(json.dumps(l)); d.update({"id": n, "source-layer": n[5:], "minzoom": z0, "maxzoom": z1}); d["paint"]["fill-opacity"] = ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14, 1]; res.append(d)
-            l["minzoom"] = 16.1
+            l["minzoom"] = 17.2
         res.append(l)
         if i in ("field", "wood", "park", "cemetery", "water"):
             # Ränder von Grün und Wasser laufen weich aus.
