@@ -38,7 +38,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 /* Fahrer: weißer Pfeil im Ring */
 #car.pf{width:0;height:0}#car:not(.pf)>*{display:none}#car>*{position:absolute}
 #car svg{width:46px;height:46px;left:-23px;top:-24px;stroke:none;fill:#fff;filter:drop-shadow(0 2px 3px #04152c99)}
-.ring{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;border:3.5px solid #c9f3ff;background:radial-gradient(#2f9fe6b3,#1766b880 62%,#5ad1f466);box-shadow:0 0 16px #5ad1f4b3,inset 0 0 12px #bff0ff80}
+.ring{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;border:3.5px solid #c9f3ff;background:radial-gradient(#2f9fe6f0,#1a69bce0 62%,#3fa9e0d0);box-shadow:0 0 16px #5ad1f4b3,inset 0 0 12px #bff0ff80}
 .puls{width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;background:#5ad1f4;opacity:0}.leben .puls{animation:puls-ring 2.8s ease-out infinite}@keyframes puls-ring{0%{opacity:.45;transform:scale(.9)}80%,100%{opacity:0;transform:scale(1.9)}}
 .funke{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:radial-gradient(#fff 22%,#c9f6ffcc 42%,#8fe6ff00 72%);opacity:0;pointer-events:none;will-change:transform,opacity}
 /* Kleines Feld an der angetippten Stelle */
