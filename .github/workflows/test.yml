@@ -1,6 +1,6 @@
 name: Test
 on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
+  push: { branches: [main, immersiv], paths-ignore: ["**.md"] }
   workflow_dispatch:
 permissions: { contents: write } # nur für den Zweig bilder
 concurrency: { group: test, cancel-in-progress: true }
@@ -12,9 +12,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: node test/nav.test.mjs
       - run: npm i --no-save --no-package-lock playwright@latest && npx playwright install --with-deps webkit
-      - run: node test/haeuser.mjs
+      - run: node test/immersiv.mjs
       - if: github.ref_name == 'main'
-        run: node test/fahrt.mjs
+        run: node test/haeuser.mjs && node test/fahrt.mjs
       - name: Bilder ablegen
         if: always()
         run: |

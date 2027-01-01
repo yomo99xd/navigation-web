@@ -2,11 +2,12 @@
 import * as N from './nav.js';
 import { icon, turn, ORT } from './icons.js';
 import * as SP from './spotify.js';
+import { ebenen, zeichen, meter } from './stadt.js';
 
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 if (!store.get('pfeil')) { S.car = 0; store.set('pfeil', 1); } // der Pfeil im Ring ersetzt das Auto auf der Karte
 const save = () => store.set('set', S);
@@ -23,11 +24,13 @@ const nav = () => !!route;
 // ---------- Karte ----------
 const empty = { type: 'FeatureCollection', features: [] }, feat = (geometry, properties = {}) => ({ type: 'Feature', geometry, properties });
 const lineOf = p => p.length > 1 ? feat({ type: 'LineString', coordinates: p }) : empty, dots = p => ({ type: 'FeatureCollection', features: p.map(c => feat({ type: 'Point', coordinates: c })) });
+const immersiv = () => !!S.bau && !S.sat; // zweite Darstellung, siehe stadt.js
 const night = () => S.sat || S.look === 'night' || S.look === 'auto' && dark;
 function style() {
   const sources = { map: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } };
-  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'etappen', 'ampeln', 'manoever']) sources[k] = { type: 'geojson', data: empty };
-  let layers = structuredClone(STIL[night() ? 'night' : 'day']).filter(l => (S.poi || l.id !== 'poi') && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
+  for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'etappen', 'ampeln', 'manoever', 'gefahren', 'zebra', 'route-bruecke']) sources[k] = { type: 'geojson', data: empty };
+  const basis = STIL[night() ? 'night' : 'day'], stadt = immersiv() && ebenen(basis, night(), !!S.d3);
+  let layers = (stadt ? stadt.layers : structuredClone(basis)).filter(l => (S.poi || l.id !== 'poi') && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
   if (S.sat) {
     // Luftbilder sind im Browser nur von einem anderen Anbieter als Apple möglich.
     sources.bild = { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Luftbild: Esri, Maxar, Earthstar Geographics' };
@@ -35,17 +38,17 @@ function style() {
   }
   // Der ferne Teil der Route liegt in einer eigenen Quelle, damit unterwegs nur das nahe Stück neu gezeichnet wird.
   // Mercedes-Rot färbt Route und Abbiegepfeil passend zum Fahrer-Pfeil.
-  if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; }
+  if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; if (l.id === 'route-bruecke') l.paint['fill-extrusion-color'] = night() ? '#e3303c' : '#c8101c'; }
   const at = layers.findIndex(l => l.id === 'route-casing');
   layers.splice(at, 0, ...layers.filter(l => l.source === 'route').map(l => ({ ...structuredClone(l), id: l.id + '-fern', source: 'route-fern' })));
   // Nummern für Zwischenstopps, Flagge für das Endziel
   layers.push({ id: 'etappen', type: 'symbol', source: 'etappen', layout: { 'icon-image': ['concat', 'etappe-', ['get', 'n']], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, .85, 16, 1, 19, 1.5] } });
   // Weiches Licht von schräg hinten, damit runde Wände sanft verlaufen
-  return { version: 8, sources, layers, light: { anchor: 'viewport', position: [1.5, 205, 50], color: '#ffffff', intensity: night() ? .28 : .2 } };
+  return { version: 8, sources, layers, light: stadt ? stadt.licht : { anchor: 'viewport', position: [1.5, 205, 50], color: '#ffffff', intensity: night() ? .28 : .2 } };
 }
 // Kacheln werden im Hintergrund geglättet. Klappt das nicht, erscheint die ungeglättete Karte.
 const weich = await maplibregl.importScriptInWorkers(new URL('weich.js', location.href).href).then(() => true, () => false);
-const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, fadeDuration: 120, pitchWithRotate: false });
+const map = new maplibregl.Map({ transformRequest: (url, type) => weich && type === 'Tile' && url.includes('tiles.openfreemap.org') ? { url: url.replace('https:', immersiv() ? 'kantig:' : 'weich:') } : undefined, container: 'map', style: style(), center: me?.c ?? store.get('ort', [10.2, 51.2]), zoom: store.get('ort') ? 15 : 5.2, maxZoom: 19, maxPitch: 70, attributionControl: false, fadeDuration: 120, pitchWithRotate: false });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 7000);
 window.addEventListener('resize', () => { map.resize(); drawn = ''; });
@@ -66,6 +69,7 @@ const SIGN = {
   ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }, { k: 2 }),
   spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = S.rot ? '#5e0a12' : '#12406e'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
   'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
+Object.assign(SIGN, zeichen(sign));
 const nadel = (id, n) => sign(id, 38, 48, (g, r) => {
   const f = n === 'ziel' ? ['#4cc3ff', '#1463b4'] : ['#ffc46b', '#e0812a'], v = g.createLinearGradient(0, 3, 0, 44); v.addColorStop(0, f[0]); v.addColorStop(1, f[1]);
   g.beginPath(); g.moveTo(19, 45); g.bezierCurveTo(15, 37, 4, 30, 4, 18); g.arc(19, 18, 15, Math.PI, 0); g.bezierCurveTo(34, 30, 23, 37, 19, 45); g.closePath();
@@ -80,8 +84,8 @@ map.on('styleimagemissing', ({ id }) => {
 });
 let ready = false, shownSigns = '', farFrom = -1;
 const put = (id, d) => map.getSource(id)?.setData(d);
-map.on('style.load', () => { ready = true; shownSigns = ''; farFrom = -1; drawRoute(); drawSigns(); });
-const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); };
+map.on('style.load', () => { ready = true; shownSigns = ''; farFrom = -1; gefahrenBis = -1; drawRoute(); drawSigns(); zebra(true); });
+const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
 Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
 
@@ -93,17 +97,60 @@ function drawRoute() {
     put('route-alternatives', { type: 'FeatureCollection', features: options.filter((_, i) => i !== sel).map(r => lineOf(r.soft.line.p)) });
     put('target', offered ? dots([offered.c]) : empty); pins(); farFrom = -1; return;
   }
-  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives']) put(k, empty); put('target', offered ? dots([offered.c]) : empty); pins(); farFrom = -1; return; }
+  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives', 'gefahren', 'route-bruecke']) put(k, empty); gefahrenBis = -1; put('target', offered ? dots([offered.c]) : empty); pins(); farFrom = -1; return; }
   const d = place.along ?? 0, base = Math.floor(d / STEP) * STEP + NEAR;
   if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', offered ? dots([offered.c]) : empty); pins(); }
   put('route', lineOf(route.soft.slice(d, base)));
+  if (immersiv() && Math.abs(d - gefahrenBis) > 1) { gefahrenBis = d; put('gefahren', d > 2 ? lineOf(route.soft.slice(Math.max(0, d - 500), d)) : empty); brueckenRoute(d); }
+}
+// ---------- Räumliche Darstellung: Route auf Brücken und Zebrastreifen ----------
+let gefahrenBis = -1, brueckenBis = null, kacheln = 0; map.on('sourcedata', e => { if (e.sourceId === 'map' && e.tile) kacheln++; });
+/** Führt die Route über eine Brücke, liegt sie dort oben auf der Fahrbahn. Darunter bleibt sie am Boden. */
+function brueckenRoute(d) {
+  if (!S.d3 || map.getZoom() < 15.3) return; const key = Math.floor(d / 60) + '|' + kacheln; if (key === brueckenBis) return; brueckenBis = key;
+  const grid = new Map(), c0 = route.soft.at(d), kx = 111320 * Math.cos(c0[1] * N.RAD), ky = 110574, cell = 20, out = [];
+  for (const f of map.querySourceFeatures('map', { sourceLayer: 'bruecke', filter: ['all', ['==', ['get', 't'], 1], ['<', ['get', 'k'], 3]] })) {
+    const q = f.geometry.coordinates[0]; if (f.geometry.type !== 'Polygon') continue; let x = 0, y = 0; for (let i = 0; i < 4; i++) { x += q[i][0] / 4; y += q[i][1] / 4; }
+    const b = { x: (x - c0[0]) * kx, y: (y - c0[1]) * ky, ...f.properties }; if (Math.hypot(b.x, b.y) > 2500) continue; const n = Math.ceil(b.l / 2 / cell);
+    for (let i = -n; i <= n; i++) { const t = i / n * b.l / 2, k = Math.round((b.x + Math.sin(b.r * N.RAD) * t) / cell) * 4096 + Math.round((b.y + Math.cos(b.r * N.RAD) * t) / cell), g = grid.get(k); if (g) g.push(b); else grid.set(k, [b]); }
+  }
+  if (grid.size) for (let s = Math.max(0, d - 120), end = Math.min(route.line.length, d + 1800); s < end; s += 2.5) {
+    const p = route.soft.at(s), q = route.soft.at(s + 2.6), x = (p[0] - c0[0]) * kx, y = (p[1] - c0[1]) * ky, dx = (q[0] - p[0]) * kx, dy = (q[1] - p[1]) * ky, l = Math.hypot(dx, dy); if (l < .5) continue;
+    let h = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of grid.get((Math.round(x / cell) + i) * 4096 + Math.round(y / cell) + j) ?? []) {
+      const sx = Math.sin(b.r * N.RAD), sy = Math.cos(b.r * N.RAD), u = (x - b.x) * sx + (y - b.y) * sy, v = (x - b.x) * sy - (y - b.y) * sx; if (Math.abs(u) <= b.l / 2 + .6 && Math.abs(v) < b.w / 2 + 1 && Math.abs(dx * sx + dy * sy) > .85 * l) h = Math.max(h, b.h); }
+    if (h < 0) continue; const nx = -dy / l * 2.1 / kx, ny = dx / l * 2.1 / ky; out.push(feat({ type: 'Polygon', coordinates: [[[p[0] - nx, p[1] - ny], [q[0] - nx, q[1] - ny], [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny], [p[0] - nx, p[1] - ny]]] }, { h }));
+  }
+  put('route-bruecke', { type: 'FeatureCollection', features: out });
+}
+/** Zebrastreifen: Die Stellen kommen aus OpenStreetMap, die Richtung von der Straße, auf der sie liegen. */
+let uebergang = new Map(), zebraOrt = null, zebraZeit = 0, zebraStand = '';
+function zebra(neu) {
+  if (!ready || !me || !immersiv() || !S.d3) return; const c = place.c ?? me.c;
+  if (me.v < 24 && map.getZoom() > 15.2 && Date.now() - zebraZeit > 15e3 && (!zebraOrt || N.dist(zebraOrt, c) > 350)) {
+    zebraZeit = Date.now(); const q = `[out:json][timeout:12];node(around:650,${c[1].toFixed(3)},${c[0].toFixed(3)})[highway=crossing][crossing!=unmarked];out skel 500;`;
+    ask(OVERPASS, 'data=' + encodeURIComponent(q), 'application/x-www-form-urlencoded').then(x => { zebraOrt = c; const alt = uebergang; uebergang = new Map(x.elements.map(n => [n.id, alt.get(n.id) ?? { c: [n.lon, n.lat], f: null }])); zebra(true); }, () => {});
+  }
+  const key = kacheln + '|' + uebergang.size; if (!neu && key === zebraStand) return; zebraStand = key; const offen = [...uebergang.values()].filter(u => !u.f);
+  if (offen.length) {
+    const kx = 111320 * Math.cos(c[1] * N.RAD), ky = 110574; for (const u of offen) { u.x = (u.c[0] - c[0]) * kx; u.y = (u.c[1] - c[1]) * ky; u.d = 4; }
+    for (const f of map.querySourceFeatures('map', { sourceLayer: 'transportation' })) {
+      const w = meter(f.properties); if (!w || f.properties.brunnel) continue;
+      for (const l of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []) for (let i = 1; i < l.length; i++) {
+        const ax = (l[i - 1][0] - c[0]) * kx, ay = (l[i - 1][1] - c[1]) * ky, dx = (l[i][0] - c[0]) * kx - ax, dy = (l[i][1] - c[1]) * ky - ay, ll = dx * dx + dy * dy; if (ll < .01 || Math.abs(ax) > 1200 || Math.abs(ay) > 1200) continue;
+        for (const u of offen) { const t = Math.max(0, Math.min(1, ((u.x - ax) * dx + (u.y - ay) * dy) / ll)), m = Math.hypot(ax + dx * t - u.x, ay + dy * t - u.y); if (m < u.d) { const n = Math.sqrt(ll); u.d = m; u.an = { x: ax + dx * t, y: ay + dy * t, ux: dx / n, uy: dy / n, w }; } }
+      }
+    }
+    for (const u of offen) if (u.an) { const { x, y, ux, uy, w } = u.an, s = []; for (let o = -w / 2 + .5; o < w / 2 - .2; o += 1.15) { const e = [[-1.7, o], [1.7, o], [1.7, o + .62], [-1.7, o + .62], [-1.7, o]].map(([a, b]) => [c[0] + (x + a * ux - b * uy) / kx, c[1] + (y + a * uy + b * ux) / ky]); s.push([e]); } u.f = feat({ type: 'MultiPolygon', coordinates: s }); }
+  }
+  put('zebra', { type: 'FeatureCollection', features: [...uebergang.values()].flatMap(u => u.f ?? []) });
 }
 const pins = () => put('etappen', dest && (options || nav()) ? { type: 'FeatureCollection', features: [...stops.map((p, i) => feat({ type: 'Point', coordinates: p.c }, { n: String(i + 1) })), feat({ type: 'Point', coordinates: dest.c }, { n: 'ziel' })] } : empty);
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
 const number = s => /^([AB]) ?(\d+)$/.exec(s ?? '');
+const blase = m => m?.exit ? 'Ausfahrt ' + m.exit : m?.street || '';
 function arrowAt(d) {
   const p = route.soft.slice(Math.max(0, d - 22), d + 24), end = Math.min(route.line.length, d + 24);
-  return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.soft.at(end - 5), p.at(-1)) })] };
+  return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.soft.at(end - 5), p.at(-1)), t: immersiv() ? blase(nextMan()) : '' })] };
 }
 function drawSigns() {
   if (!ready) return;
@@ -128,7 +175,7 @@ map.getCanvasContainer().addEventListener('touchstart', e => {
 window.addEventListener('touchend', e => { if (!e.touches.length) map.dragPan.enable(); }, { passive: true });
 function follow() { free = 0; moved = false; drawn = ''; B.classList.remove('hand'); if (!S.auto) { fixed = Math.max(250, Math.min(20000, mpp() * innerHeight / .5359 / scale())); store.set('zoom', fixed); } }
 const mpp = () => 40075016.7 * Math.cos(map.getCenter().lat * N.RAD) / (512 * 2 ** map.getZoom());
-const scale = () => (S.d3 ? .7 : 1) * Math.min(1, .6 + .4 * innerHeight / 800);
+const scale = () => (S.d3 ? immersiv() ? .5 : .7 : 1) * Math.min(1, .6 + .4 * innerHeight / 800);
 // Liegt ein Finger auf der Karte, hält das Folgen an. Sonst bricht jede Kamerabewegung die Geste ab.
 let held = 0; const box = map.getCanvasContainer();
 for (const t of ['touchstart', 'mousedown', 'wheel']) box.addEventListener(t, () => { held = performance.now() + (t === 'wheel' ? 300 : 6e4); }, { capture: true, passive: true });
@@ -159,10 +206,10 @@ let drawn = '', before = 0, tick = 0;
 new Image().src = 'car3d-rundum.webp';
 function drawCar(x, y, turnBy) {
   const el = $('car'), s = Math.min(1, Math.max(.5, 1 - .17 * Math.log2(mpp() / 1.3))) * Math.min(1, Math.max(.6, innerHeight / 620));
-  el.hidden = false;
+  el.hidden = false; if (immersiv()) $('strasse').style.transform = `translate(${x}px,${y + (S.car ? S.d3 ? 50 : 66 : 44) * s + 6}px) translateX(-50%)`;
   // Weißer Pfeil im leuchtenden Ring, im schrägen Blick liegt er flach auf der Straße.
   if (!S.car) { const z = Math.max(.78, s); el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`; return; }
-  el.className = ''; const kind = S.d3 ? '3d' : '2d', H = { '3d': 156, '2d': 126 }[kind] * s, W = { '3d': H, '2d': H * 180 / 390 }[kind];
+  el.className = ''; const kind = S.d3 ? '3d' : '2d', H = { '3d': immersiv() ? 112 : 156, '2d': 126 }[kind] * s, W = { '3d': H, '2d': H * 180 / 390 }[kind];
   el.style.width = W + 'px'; el.style.height = H + 'px';
   if (kind === '3d') {
     const i = Math.round(N.norm(turnBy) / 10) % 36;
@@ -174,7 +221,7 @@ let under = 90; // Höhe der beiden Leisten unten
 // Lichtpunkte laufen auf der Route voraus und zeigen, wohin es geht.
 const funken = [...document.querySelectorAll('.funke')], ruhig = matchMedia('(prefers-reduced-motion:reduce)');
 function sparks(now) {
-  const on = S.leben && route && prog?.near && !options && !ruhig.matches && place.along != null, L = Math.min(900, cam * .62);
+  const on = S.leben && !immersiv() && route && prog?.near && !options && !ruhig.matches && place.along != null, L = Math.min(900, cam * .62);
   funken.forEach((e, i) => {
     const t = (now / 3200 + i / funken.length) % 1, d = place.along + 25 + t * L; if (!on || d > route.line.length) { e.style.opacity = 0; return; }
     const q = map.project(route.soft.at(d)); e.style.opacity = Math.sin(Math.PI * t) * .9; e.style.transform = `translate(${q.x}px,${q.y}px) scale(${1.25 - t * .6})`;
@@ -202,11 +249,11 @@ function frame(now) {
   else {
     const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, cy = Math.min(H * (S.d3 ? .71 : .67), H - under - (S.car ? 130 : 92)), left = wide && nav() ? Math.min(.46 * W, 400) : 0;
     const z = own ? map.getZoom() : Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
-    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.car, W, H, left, cy].join();
-    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
+    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.bau, S.car, W, H, left, cy].join();
+    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? immersiv() ? 58 : 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
   }
   bubble(); sparks(now);
-  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); musik(); drawSigns(); }
+  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); musik(); drawSigns(); zebra(); }
 }
 
 // ---------- Startmenü ----------
@@ -371,7 +418,7 @@ function hud() {
 const [km, unit] = N.km(rest);
     set('eta', `<span><b>${clock(new Date(Date.now() + sec * 1000))}</b> Ankunft</span><span class="dauer"><b>${N.minutes(sec)}</b></span><span><b>${km}</b> ${unit}</span>`);
     $('weg').style.transform = `scaleX(${Math.min(1, Math.max(.02, 1 - rest / begun)).toFixed(3)})`;
-    set('str', plate(here()?.name ?? ''));
+    set('str', plate(here()?.name ?? '')); set('strasse', plate(here()?.name ?? ''));
   }
   under = innerHeight - $('foot').offsetTop; B.style.setProperty('--u', under + 'px');
   const wide = innerWidth > innerHeight && innerHeight <= 540; B.style.setProperty('--y', nav() && !wide ? $('turn').offsetTop + $('turn').offsetHeight + 10 + 'px' : 'calc(16px + var(--t))');
@@ -442,7 +489,7 @@ const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k
 function settings() {
   const y = $('sheet').scrollTop;
   const gruppe = (t, ...z) => `<h3>${t}</h3><div class="karte">${z.join('')}</div>`;
-  sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
+  sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Darstellung', seg('bau', [[0, 'Weich'], [1, 'Immersiv']]), 'stadt'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
     + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
     + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Fahrzeug', line('Symbol', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']]), 'mitte'), line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
@@ -459,7 +506,7 @@ const act = {
   such: () => { unmark(); setPin(false); if (dest) { mehr = false; plan(); } else search(); }, zu() { if (options) choose(); else dismiss(); }, weg: unmark, neu: () => search(), plan() { if (options) mehr = !stops.length; plan(); }, planzu() { if (options) choose(); else close(); },
   mehr() { mehr = !mehr; plan(); }, adresse: () => search('stopp'), setzen: () => setPin(true), setzenweg() { unmark(); setPin(false); plan(); }, stopp() { const p = offered; if (p) addStop(ort(p)); }, hin() { const p = offered; unmark(); if (p) goTo(ort(p)); }, zahn: () => { unmark(); setPin(false); settings(); }, mitte: follow, liste() { list = !list; hud(); },
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
-  alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); drawSigns(); },
+  alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); if (immersiv()) restyle(); else drawSigns(); },
   abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
   los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Das Auto fährt die Route von selbst ab.'); } };
 B.addEventListener('click', e => {
@@ -468,7 +515,7 @@ B.addEventListener('click', e => {
   else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); act.fertig(); } else if (saving) addStop(p); else goTo(p); }
   else if (q.w || q.h) { const old = stops, i = +(q.w ?? q.h); stops = [...stops]; if (q.w) stops.splice(i, 1); else stops.splice(i - 1, 0, ...stops.splice(i, 1)); plan(); replan(old, q.w ? 'Zwischenstopp entfernt.' : 'Reihenfolge geändert.'); }
   else if (q.f) { ausgang = q.von ?? ''; search(q.f); } else if (q.r) { sel = +q.r; drawRoute(); choose(); }
-  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot') restyle(); else { drawn = ''; drawSigns(); } settings(); }
+  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; if (q.k === 'bau') { if (S.bau) { S.pfeil = S.car; S.car = 1; S.d3 = 1; } else S.car = S.pfeil ?? 0; } save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot' || q.k === 'bau' || q.k === 'd3' && immersiv()) { drawn = ''; restyle(); } else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
 B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => find(e.target.value), 350); } });
@@ -480,7 +527,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
   e.addEventListener('touchstart', t => { y = t.touches.length === 1 && t.target.closest('.griff,header') ? t.touches[0].clientY : null; d = 0; }, { passive: true });
   e.addEventListener('touchmove', t => { if (y == null) return; d = Math.max(0, t.touches[0].clientY - y); e.style.transition = 'none'; e.style.transform = `translateY(${d}px)`; }, { passive: true });
   for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, () => { if (y == null) return; y = null; e.style.transition = ''; e.style.transform = ''; if (d > 90) e.querySelector('header .rund:last-child')?.click(); }); }
-$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
+$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); }; window.addEventListener('getippt', awake);
 $('heim').innerHTML = icon('raster'); menue(true);
