@@ -89,16 +89,17 @@
       for (const e of list) e.round = e.type === 3 ? e.parts.map(r => { const s = Math.min(1, Math.sqrt(Math.abs(area(r))) / unit / 12); return soft(r, true, 5 * s * unit, v => seen.get(key(v[0], v[1])) === -1 ? 0 : 1.5 * unit, .25, .45); }) : e.parts;
       write('building', e => e.round);
       // Zwei schmalere Lagen oben lassen die Dachkante rund wirken.
-      const top = d => e => { if (e.type !== 3) return null; const big = e.round.filter(r => Math.abs(area(r)) > 30 * unit * unit); return big.length && area(e.round[0]) > 30 * unit * unit ? big.map(r => inset(r, d * unit)) : null; };
+      // Eine Form kann viele Häuser enthalten: Außenringe laufen andersherum als Löcher. Kleine Häuser fallen samt Löchern weg.
+      const pick = (rings, min, hole) => { const s = Math.sign(area(rings[0] ?? [])); let keep = false; return rings.filter(r => { const a = area(r) * s / unit / unit; if (a > 0) return keep = a > min; return keep && -a > hole; }); };
+      const top = d => e => e.type === 3 ? pick(e.round, 30, 30).map(r => inset(r, d * unit)) : null;
       write('dach1', top(.45)); write('dach2', top(1.2));
       // Drei wachsende Umrisse ergeben zusammen einen weichen Schatten am Boden.
       for (const e of list) if (e.type === 3) e.rough = e.parts.map(r => soft(r, true, 4 * unit, () => 1.5 * unit, .5, 1));
       for (const [n, d] of [['schatten1', .6], ['schatten2', 1.8], ['schatten3', 3.2]]) write(n, e => e.type === 3 && Math.abs(area(e.rough[0])) > 12 * unit * unit ? e.rough.map(r => inset(r, -d * unit)) : null);
       // Weiter weg stehen größere Blöcke: Winziges fällt weg, der Rest wächst und verschmilzt mit den Nachbarn.
-      for (const e of list) e.size = e.type === 3 && e.rough[0] ? Math.abs(area(e.rough[0])) / unit / unit : 0;
-      for (const [n, d, min, dach] of [['gross1', 2, 30, 1.6], ['gross2', 4.5, 55, 2.6]]) {
-        write(n, e => e.size > min ? (e.block = e.rough.slice(0, 1).map(r => inset(r, -d * unit)).concat(e.size > 900 ? e.rough.slice(1).filter(r => Math.abs(area(r)) > 260 * unit * unit).map(r => inset(r, -d * unit)) : [])) : null);
-        write(n + 'd', e => e.size > min ? e.block.map(r => inset(r, dach * unit)) : null);
+      for (const [n, d, min, dach] of [['gross1', 2, 30, 1.6], ['gross2', 4.5, 50, 2.6]]) {
+        write(n, e => e.type === 3 ? e.block = pick(e.rough, min, 260).map(r => inset(r, -d * unit)) : null);
+        write(n + 'd', e => e.type === 3 ? e.block.map(r => inset(r, dach * unit)) : null);
       }
     } else if (name === 'transportation') {
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
