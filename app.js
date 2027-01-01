@@ -81,9 +81,9 @@ function drawRoute() {
     put('route-alternatives', { type: 'FeatureCollection', features: options.filter((_, i) => i !== sel).map(r => lineOf(r.soft.line.p)) });
     put('target', dots([options[sel].line.p.at(-1)])); farFrom = -1; return;
   }
-  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives', 'target']) put(k, empty); farFrom = -1; return; }
+  if (!nav()) { for (const k of ['route', 'route-fern', 'route-alternatives']) put(k, empty); put('target', offered ? dots([offered.c]) : empty); farFrom = -1; return; }
   const d = place.along ?? 0, base = Math.floor(d / STEP) * STEP + NEAR;
-  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', dots([route.line.p.at(-1)])); }
+  if (base !== farFrom) { farFrom = base; put('route-alternatives', empty); put('route-fern', lineOf(route.soft.slice(base, Infinity))); put('target', dots([route.line.p.at(-1), ...offered ? [offered.c] : []])); }
   put('route', lineOf(route.soft.slice(d, base)));
 }
 const here = () => prog && N.sectionAt(road, prog.along), nextMan = () => route && prog && route.man[N.nextIndex(route, prog.along)];
@@ -120,10 +120,25 @@ const scale = () => (S.d3 ? .7 : 1) * Math.min(1, .6 + .4 * innerHeight / 800);
 let held = 0; const box = map.getCanvasContainer();
 for (const t of ['touchstart', 'mousedown', 'wheel']) box.addEventListener(t, () => { held = performance.now() + (t === 'wheel' ? 300 : 6e4); }, { capture: true, passive: true });
 for (const t of ['touchend', 'touchcancel', 'mouseup']) window.addEventListener(t, e => { if (!e.touches?.length) held = performance.now() + 60; }, { capture: true, passive: true });
-let press; // langer Druck setzt ein Ziel
-map.on('touchstart', e => { clearTimeout(press); if (e.points.length === 1 && !options) press = setTimeout(() => goTo({ name: 'Punkt auf der Karte', detail: '', c: e.lngLat.toArray() }), 700); });
-for (const t of ['touchmove', 'touchend', 'touchcancel', 'dragstart']) map.on(t, () => clearTimeout(press));
-map.on('contextmenu', e => goTo({ name: 'Punkt auf der Karte', detail: '', c: e.lngLat.toArray() }));
+// Zwei Sekunden halten fragt, ob es dorthin gehen soll. Ein Ring zeigt, wie lange noch. Leichtes Zittern des Fingers stört nicht.
+let press = null, pressed = 0, fired = false, finger = 0; const ring = $('halt');
+const unpress = () => { if (press) clearTimeout(press.t); press = null; ring.className = ''; };
+map.on('touchstart', e => {
+  unpress(); fired = false; finger = performance.now(); if (e.points.length !== 1 || options || !me) return; const c = e.lngLat.toArray();
+  ring.style.left = e.point.x + 'px'; ring.style.top = e.point.y + 'px'; ring.className = 'on';
+  press = { at: e.point, t: setTimeout(() => { unpress(); fired = true; offer({ name: '', detail: '', c }); }, 2000) };
+});
+map.on('touchmove', e => { if (press && (e.points.length > 1 || e.point.dist(press.at) > 12)) unpress(); });
+for (const t of ['touchend', 'touchcancel']) map.on(t, () => { unpress(); if (fired) pressed = performance.now(); });
+box.addEventListener('contextmenu', e => { if (performance.now() - finger < 5000) e.preventDefault(); }, true); // Android: eigenes Menü beim Halten
+map.on('contextmenu', e => { if (!options && performance.now() - finger > 5000) offer({ name: '', detail: '', c: e.lngLat.toArray() }); });
+const ART = { park: 'Park', garden: 'Garten', school: 'Schule', college: 'Hochschule', museum: 'Museum', attraction: 'Sehenswürdigkeit', swimming: 'Schwimmbad', hospital: 'Krankenhaus', fuel: 'Tankstelle', charging_station: 'Ladestation', parking: 'Parkplatz', grocery: 'Einkaufen', restaurant: 'Restaurant', cafe: 'Café' };
+map.on('click', e => {
+  if (options || fired && performance.now() - pressed < 700) return; const { x, y } = e.point, R = 20;
+  const near = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
+  const f = map.getLayer('poi') ? map.queryRenderedFeatures([[x - R, y - R], [x + R, y + R]], { layers: ['poi'] }).filter(f => f.geometry.type === 'Point').sort((a, b) => near(a) - near(b))[0] : null;
+  if (f) { const p = f.properties, art = ART[p.class] ?? 'Ort'; offer({ name: p['name:de'] ?? p.name ?? art, detail: '', c: f.geometry.coordinates }, art); } else if (offered) dismiss();
+});
 
 // ---------- Auto und Kamera, jedes Bild ----------
 const place = { c: null, h: 0, along: null }; // gezeigte Stelle, läuft zwischen zwei Messungen weiter
@@ -295,6 +310,20 @@ async function find(q) {
     hits = r; $('hits').innerHTML = r.map((p, i) => row(p, i)).join('') || '<p class="note">Dazu wurde nichts gefunden.</p>';
   } catch { if ($('hits')) $('hits').innerHTML = '<p class="note">Die Suche antwortet gerade nicht. Prüfe deine Internetverbindung.</p>'; }
 }
+// Angetippter Ort oder gehaltene Stelle: erst fragen, dann Routen suchen. Die Adresse kommt nach, sobald der Suchdienst antwortet.
+let offered = null, offers = 0;
+const unmark = () => { if (!offered) return; offered = null; offers++; farFrom = -1; drawRoute(); }, dismiss = () => { close(); unmark(); };
+async function offer(p, art = '') {
+  const id = ++offers; offered = p; farFrom = -1; drawRoute(); quiet();
+  const show = () => sheet(`<header><h2>${esc(p.name || 'Hierhin navigieren?')}</h2></header><p class="ort">${[art, p.name ? p.detail : p.address ?? 'Punkt auf der Karte', me && N.km(N.dist(me.c, p.c)).join(' ') + ' entfernt'].filter(Boolean).map(esc).join(' · ')}</p>${nav() ? '<p class="note">Deine laufende Route wird ersetzt, sobald du die neue startest.</p>' : ''}<div class="go"><button class="alt" data-a="zu">Nein</button><button data-a="hin">${p.name ? 'Dorthin navigieren' : 'Ja, navigieren'}</button></div>`);
+  show();
+  try {
+    const [q] = N.parsePlaces(await ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: p.c[1].toFixed(5), lon: p.c[0].toFixed(5), lang: 'de' })));
+    if (!q || id !== offers || offered !== p || N.dist(q.c, p.c) > 250) return;
+    if (p.name) p.detail = /\d/.test(q.name) || !q.detail.includes(',') ? [q.name === p.name ? '' : q.name, q.detail].filter(Boolean).join(', ') : q.detail; else p.address = [q.name, q.detail].filter(Boolean).join(', ');
+    show();
+  } catch { /* ohne Adresse geht es auch */ }
+}
 function choose() {
   sheet(`<header><h2>${esc(dest.name)}</h2><button data-a="abbruch">Abbrechen</button></header>` + options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time).join(' ')}</b><small>${r.via ? 'über ' + esc(r.via) : ''}${r.toll ? ' · Maut' : ''}</small></span><span>${N.km(r.line.length).join(' ')}</span></button>`).join('') + '<div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>'); overview();
 }
@@ -302,11 +331,11 @@ const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k
 function settings() {
   const y = $('sheet').scrollTop;
   sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[1, 'Mein Auto'], [0, 'Pfeil']])) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort und dein Ziel an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, dein Ziel und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
 const act = {
-  such: () => search(), zu: close, zahn: settings, mitte: follow, liste() { list = !list; hud(); },
+  such: () => { unmark(); search(); }, zu: dismiss, hin() { const p = offered; unmark(); if (p) goTo(p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c }); }, zahn: () => { unmark(); settings(); }, mitte: follow, liste() { list = !list; hud(); },
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
   alt: () => dest && goTo(dest), d3() { S.d3 = +!S.d3; save(); follow0(); drawSigns(); },
   abbruch() { options = null; job++; if (!nav()) dest = null; close(); farFrom = -1; follow0(); drawRoute(); },
