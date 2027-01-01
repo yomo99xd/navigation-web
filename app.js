@@ -5,7 +5,7 @@ import { icon, turn, ORT } from './icons.js';
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, leben: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, leben: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 if (!store.get('pfeil')) { S.car = 0; store.set('pfeil', 1); } // der Pfeil im Ring ersetzt das Auto auf der Karte
 const save = () => store.set('set', S);
@@ -33,6 +33,8 @@ function style() {
     layers.unshift({ id: 'grund', type: 'background', paint: { 'background-color': '#1d2620' } }, { id: 'bild', type: 'raster', source: 'bild' });
   }
   // Der ferne Teil der Route liegt in einer eigenen Quelle, damit unterwegs nur das nahe Stück neu gezeichnet wird.
+  // Mercedes-Rot färbt Route und Abbiegepfeil passend zum Fahrer-Pfeil.
+  if (S.rot) for (const l of layers) { const f = { route: night() ? '#e3303c' : '#c8101c', 'route-casing': '#5e0a12', 'route-schein': '#ff3b47', 'pfeil-rand': '#5e0a12' }[l.id]; if (f) l.paint['line-color'] = f; }
   const at = layers.findIndex(l => l.id === 'route-casing');
   layers.splice(at, 0, ...layers.filter(l => l.source === 'route').map(l => ({ ...structuredClone(l), id: l.id + '-fern', source: 'route-fern' })));
   // Weiches Licht von schräg hinten, damit runde Wände sanft verlaufen
@@ -59,7 +61,7 @@ const rr = (g, i, r, f, w, h) => { g.fillStyle = f; g.beginPath(); g.roundRect(i
 const tafel = (f, e) => id => sign(id, 24, 20, g => { rr(g, .75, 4.5, f, 24, 20); g.strokeStyle = e; g.stroke(); }, { k: 2, stretchX: [[36, 108]], stretchY: [[18, 102]], content: [36, 18, 108, 102] });
 const SIGN = {
   ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }, { k: 2 }),
-  spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#12406e'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
+  spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = S.rot ? '#5e0a12' : '#12406e'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
   'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
 map.on('styleimagemissing', ({ id }) => {
   if (map.hasImage(id)) return;
@@ -355,7 +357,7 @@ function choose() {
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`, line = (t, h) => `<div class="set"><span>${t}</span>${h}</div>`, tog = (k, t) => line(t, `<button class="tog" role="switch" data-t="${k}" aria-checked="${!!S[k]}" aria-label="${t}"><i></i></button>`);
 function settings() {
   const y = $('sheet').scrollTop;
-  sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[1, 'Mein Auto'], [0, 'Pfeil']])) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('leben', 'Lebendige Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
+  sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']])) + line('Farbe von Pfeil und Route', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('leben', 'Lebendige Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
     + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, dein Ziel und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
@@ -370,14 +372,14 @@ B.addEventListener('click', e => {
   if (q.a) act[q.a]();
   else if (q.p) { const p = hits[q.p]; if (saving) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); search(); } else goTo(p); }
   else if (q.f) search(q.f); else if (q.r) { sel = +q.r; drawRoute(); choose(); }
-  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'look' || q.k === 'sat') restyle(); else { drawn = ''; drawSigns(); } settings(); }
+  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot') restyle(); else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
 B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => find(e.target.value), 350); } });
 B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
+$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); };
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
