@@ -10,7 +10,7 @@ await p.addInitScript(() => {
   window.sprich = (t, fertig) => window.ohr.onresult({ results: [Object.assign([{ transcript: t }], { isFinal: fertig })] });
   localStorage.setItem('nav-fav', JSON.stringify({ Zuhause: { name: 'Domplatz', detail: 'Münster', c: [7.6252, 51.9629] } }));
 });
-const sage = async t => { await p.tap('#mikro'); await wait(400); await p.evaluate(t => window.sprich(t, true), t); }, titel = () => p.textContent('#sheet h2').catch(() => ''), sucheWeg = () => p.evaluate(() => document.querySelector('#sheet [data-a=abbruch],#sheet [data-a=zu]')?.click());
+const sage = async t => { await p.tap(await p.$('#sheet.on [data-a=mikro]') ? '#sheet [data-a=mikro]' : '#mikro'); await wait(400); await p.evaluate(t => window.sprich(t, true), t); }, titel = () => p.textContent('#sheet h2').catch(() => ''), sucheWeg = () => p.evaluate(() => document.querySelector('#sheet [data-a=abbruch],#sheet [data-a=zu]')?.click());
 const pruefe = (n, ok, was) => log.push((ok ? 'ok ' : 'FEHLER ') + n + ': ' + was);
 try {
   await p.goto('http://localhost:8084/?grob'); await wait(3000); await p.evaluate(() => document.querySelector('#los')?.click()); await wait(3000); await shot('menue');
