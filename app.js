@@ -1,11 +1,12 @@
 // Web-Testversion der Navigations-App: echte Karte, GPS, Suche, Route und Ansagen.
 import * as N from './nav.js';
 import { icon, turn, ORT } from './icons.js';
+import * as SP from './spotify.js';
 
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, leben: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
 if (!store.get('pfeil')) { S.car = 0; store.set('pfeil', 1); } // der Pfeil im Ring ersetzt das Auto auf der Karte
 const save = () => store.set('set', S);
@@ -192,6 +193,7 @@ function frame(now) {
     if (route) place.along = prog?.along ?? place.along; else place.along = null;
     place.c = jump ? want : [0, 1].map(i => place.c[i] + (want[i] - place.c[i]) * ease); place.h = jump ? heading.h ?? 0 : N.norm(place.h + N.delta(place.h, heading.h ?? 0) * (1 - Math.exp(-dt * 3.2)));
   }
+  if (menueAn) { drawn = ''; if (now - tick > 330) { tick = now; hud(); menueZeigen(); musik(); } return; }
   const want = S.auto ? N.autoZoom(me.v, route && prog ? Math.max(0, (nextMan()?.along ?? Infinity) - place.along) : null) : fixed; cam += (want - cam) * (1 - Math.exp(-dt * 1.3));
   if (free && now > free && now > held) follow();
   // Nur gezoomt: Die Karte folgt weiter dem Auto, aber mit dem gewählten Zoom.
@@ -204,8 +206,36 @@ function frame(now) {
     if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
   }
   bubble(); sparks(now);
-  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); drawSigns(); }
+  if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); musik(); drawSigns(); }
 }
+
+// ---------- Startmenü ----------
+// Die Auswahl wandert wie im Auto: nach links wischen geht zu WhatsApp, nach rechts zu Spotify.
+let menueAn = true, wahl = 1, warte = 0, wo = null, woZeit = 0; const ziele = [...document.querySelectorAll('.ziel')];
+function waehle(i) {
+  wahl = Math.max(0, Math.min(2, i)); clearTimeout(warte); ziele.forEach((e, k) => e.classList.toggle('an', k === wahl)); ziele[0].classList.remove('zaehlt');
+  if (wahl === 0 && menueAn) { void ziele[0].offsetWidth; ziele[0].classList.add('zaehlt'); warte = setTimeout(() => ziele[0].click(), 3000); }
+}
+function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else drawn = ''; waehle(1); }
+function menueZeigen() {
+  set('uhr', clock(new Date())); const name = nav() && here()?.name; if (name) set('wo', plate(name)); else if (wo) set('wo', esc(wo.name)); if (!window.gestartet || name || !me || Date.now() - woZeit < 12000 || wo && N.dist(wo.c, me.c) < 80) return;
+  woZeit = Date.now(); const c = me.c;
+  ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: c[1].toFixed(4), lon: c[0].toFixed(4), lang: 'de' })).then(r => { const p = r.features?.[0]?.properties, n = p && (p.street ?? (p.osm_key === 'highway' ? p.name : null) ?? p.district ?? p.city ?? p.name); if (n) { wo = { name: n, c }; set('wo', esc(n)); } }, () => {});
+}
+{ let a = null; const e = $('menue');
+  e.addEventListener('touchstart', t => { a = t.touches.length === 1 ? [t.touches[0].clientX, t.touches[0].clientY] : null; }, { passive: true });
+  e.addEventListener('touchend', t => { if (!a) return; const q = t.changedTouches[0], x = q.clientX - a[0], y = q.clientY - a[1]; a = null; if (Math.abs(x) > 36 && Math.abs(x) > Math.abs(y)) { if (t.cancelable) t.preventDefault(); waehle(wahl + Math.sign(x)); } });
+  // Nach dem Öffnen einer anderen App steht die Auswahl wieder auf der Navigation.
+  for (const z of [ziele[0], $('zuspotify')]) z.addEventListener('click', () => { clearTimeout(warte); ziele[0].classList.remove('zaehlt'); setTimeout(() => waehle(1), 900); }); }
+
+// Spotify: Titel und Tasten stehen im Startmenü und beim Fahren über der Fahrtleiste.
+const taste = (a, i, l) => `<button data-a="${a}" aria-label="${l}">${icon(i)}</button>`;
+function musik() {
+  if (document.hidden) return; if (menueAn || S.musik) SP.schauen(); const x = SP.jetzt(), t = x && taste('lzurueck', 'lied1', 'Vorheriger Titel') + taste('lpause', x.an ? 'halt2' : 'spiel', x.an ? 'Pause' : 'Abspielen') + taste('lweiter', 'lied2', 'Nächster Titel');
+  set('lied', esc(x?.titel ?? 'Musik')); set('tasten', t ?? ''); $('musik').hidden = !(x && S.musik && nav());
+  if (x) set('musik', `${/^https:\/\//.test(x.bild) ? `<img src="${esc(x.bild)}" alt="">` : `<i class="bild">${icon('note')}</i>`}<span><b>${esc(x.titel)}</b><small>${esc(x.von)}</small></span>${t}`);
+}
+const lied = was => async () => { const p = SP.steuern(was); musik(); const t = await p; if (t) toast(t); };
 
 // ---------- Standort ----------
 function onFix(f) {
@@ -338,11 +368,11 @@ const sheet = h => { const e = $('sheet'); e.innerHTML = '<i class="griff"></i>'
 const kopf = (t, unter = '', zu = 'zu', von = '') => `<header>${von ? `<button class="rund" data-a="${von}" aria-label="Zurück">${icon('zurueck')}</button>` : ''}<div><h2>${t}</h2>${unter ? `<small>${unter}</small>` : ''}</div><button class="rund" data-a="${zu}" aria-label="Schließen">${icon('x')}</button></header>`;
 function bar() { $('bar').innerHTML = [['such', 'such', 'Suchen'], ['ende', 'ende', 'Route beenden', !nav()], ['ton', S.voice ? 'laut' : 'stumm', 'Sprachführung'], ['alt', 'alt', 'Andere Route', !nav()], ['zahn', 'zahn', 'Einstellungen']].map(([a, i, l, x]) => `<button data-a="${a}" aria-label="${l}" class="${i}" ${x ? 'disabled' : ''}>${icon(i)}</button>`).join(''); }
 
-let hits = [], saving = '', typing;
+let hits = [], saving = '', typing, ausgang = '';
 const row = (p, i, bild = 'pin') => `<button class="row" data-p="${i}"><i class="bild ${bild}">${icon(bild)}</i><span>${esc(p.name)}<small>${esc(p.detail)}</small></span><em>${me ? N.km(N.dist(me.c, p.c)).join(' ') : ''}</em></button>`;
 const fest = () => saving && saving !== 'stopp';
 function search(slot = '') {
-  saving = slot; sheet(kopf(slot === 'stopp' ? 'Zwischenstopp' : slot ? esc(slot) + ' festlegen' : 'Wohin geht es?', slot === 'stopp' ? 'Dein Ziel bleibt am Ende.' : '', 'zu', slot === 'stopp' ? 'plan' : slot ? 'neu' : dest ? 'plan' : '') + `<label class="feld">${icon('such')}<input id="q" type="search" enterkeyhint="search" placeholder="Stadt, Straße oder Ort" autocomplete="off" autocorrect="off" aria-label="Ziel"></label><div id="hits"></div>`);
+  saving = slot; sheet(kopf(slot === 'stopp' ? 'Zwischenstopp' : slot ? esc(slot) + ' festlegen' : 'Wohin geht es?', slot === 'stopp' ? 'Dein Ziel bleibt am Ende.' : fest() ? 'Bleibt nur auf diesem Gerät gespeichert.' : '', 'zu', slot === 'stopp' ? 'plan' : slot ? 'fertig' : dest ? 'plan' : '') + `<label class="feld">${icon('such')}<input id="q" type="search" enterkeyhint="search" placeholder="Stadt, Straße oder Ort" autocomplete="off" autocorrect="off" aria-label="Ziel"></label><div id="hits"></div>`);
   favourites(); $('q').focus();
 }
 function favourites() {
@@ -397,13 +427,19 @@ function settings() {
   const y = $('sheet').scrollTop;
   const gruppe = (t, ...z) => `<h3>${t}</h3><div class="karte">${z.join('')}</div>`;
   sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
+    + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
+    + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Fahrzeug', line('Symbol', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']]), 'mitte'), line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, dein Ziel und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
 const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
 const act = {
+  lzurueck: lied('zurueck'), lpause: lied('pause'), lweiter: lied('weiter'), spotify() { if (SP.verbunden()) { SP.trennen(); settings(); } else if (nav()) toast('Verbinde Spotify am besten vor der Fahrt. Beende dafür zuerst die Route.'); else SP.anmelden(); },
+  menue: () => menue(true), navi: () => menue(false), menuesuche() { menue(false); act.such(); },
+  heimweg() { const p = store.get('fav', {}).Zuhause; if (p && !me) return toast('Dein Standort wird noch gesucht. Versuch es gleich noch einmal.'); menue(false); if (p) goTo({ ...p }); else { ausgang = 'menue'; search('Zuhause'); } },
+  fertig() { const a = ausgang; ausgang = ''; if (a === 'menue') menue(true); else if (a === 'zahn') settings(); else search(); },
   such: () => { unmark(); setPin(false); if (dest) { mehr = false; plan(); } else search(); }, zu() { if (options) choose(); else dismiss(); }, weg: unmark, neu: () => search(), plan() { if (options) mehr = !stops.length; plan(); }, planzu() { if (options) choose(); else close(); },
   mehr() { mehr = !mehr; plan(); }, adresse: () => search('stopp'), setzen: () => setPin(true), setzenweg() { unmark(); setPin(false); plan(); }, stopp() { const p = offered; if (p) addStop(ort(p)); }, hin() { const p = offered; unmark(); if (p) goTo(ort(p)); }, zahn: () => { unmark(); setPin(false); settings(); }, mitte: follow, liste() { list = !list; hud(); },
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
@@ -413,9 +449,9 @@ const act = {
 B.addEventListener('click', e => {
   const b = e.target.closest('button'), q = b?.dataset; if (!b) return;
   if (q.a) act[q.a]();
-  else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); search(); } else if (saving) addStop(p); else goTo(p); }
+  else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); act.fertig(); } else if (saving) addStop(p); else goTo(p); }
   else if (q.w || q.h) { const old = stops, i = +(q.w ?? q.h); stops = [...stops]; if (q.w) stops.splice(i, 1); else stops.splice(i - 1, 0, ...stops.splice(i, 1)); plan(); replan(old, q.w ? 'Zwischenstopp entfernt.' : 'Reihenfolge geändert.'); }
-  else if (q.f) search(q.f); else if (q.r) { sel = +q.r; drawRoute(); choose(); }
+  else if (q.f) { ausgang = q.von ?? ''; search(q.f); } else if (q.r) { sel = +q.r; drawRoute(); choose(); }
   else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot') restyle(); else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
@@ -430,7 +466,9 @@ document.addEventListener('gesturestart', e => e.preventDefault());
   for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, () => { if (y == null) return; y = null; e.style.transition = ''; e.style.transform = ''; if (d > 90) e.querySelector('header .rund:last-child')?.click(); }); }
 $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
-const begonnen = () => { locate.start(); awake(); };
+const begonnen = () => { locate.start(); awake(); }; window.addEventListener('getippt', awake);
+$('heim').innerHTML = icon('raster'); menue(true);
+SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 'Die Anmeldung bei Spotify hat nicht geklappt. Versuch es noch einmal.', 7e3); });
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
