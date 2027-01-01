@@ -1,0 +1,10 @@
+ok Auf der Route: {"c":[7.612595751811763,51.94957753233673],"h":254.48454339053706,"treu":true,"auf":260.0000000000732}
+ok Umgedreht: Pfeil 84, Auto 78
+ok Neue Route nach dem Umdrehen: berechnet
+ok Kein Fehler danach: 125 m | Kolde-Ring
+ok Quer weg: Abstand 14 m, Pfeil 177, Auto 173
+ok Neue Route quer: berechnet
+Abfahrten: 2, 82, 13
+ok Abfahrt 2: 2 | Bitte nehmen Sie die nächste Abfahrt 
+ok Abfahrt 82: 82 | Abfahrt Oberhausen >> 82 | Bitte nehmen Sie die nächste Abfahrt 
+ok Abfahrt 13: 13 | Bitte nehmen Sie die nächste Abfahrt 
