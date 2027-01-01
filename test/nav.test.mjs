@@ -15,7 +15,7 @@ const v = new N.Voice(), m = r.man[0]; assert.equal(v.prompt(0, m, 1900, 30), 'I
 assert.equal(new N.Voice().prompt(0, m, 1900, 10), '');
 const road = N.parseRoad({ shape: enc(pts), edges: [{ begin_shape_index: 0, end_shape_index: 20, speed_limit: 50, names: ['A-Weg'] }, { begin_shape_index: 20, end_shape_index: 40, speed_limit: 'unlimited' }] }, r.line.length);
 assert.equal(N.sectionAt(road, 500).limit, 50); assert.equal(N.sectionAt(road, 2500).limit, null); assert.deepEqual(N.parseRoad({ shape: enc(pts.slice(0, 9)), edges: [] }, 4000), []);
-assert.deepEqual([N.km(8), N.km(280), N.km(990), N.km(1540), N.km(23400)].map(x => x.join(' ')), ['10 m', '275 m', '1 km', '1,5 km', '23 km']); assert.deepEqual(N.minutes(4380), ['1:13', 'Std.']);
+assert.deepEqual([N.km(8), N.km(280), N.km(990), N.km(1540), N.km(23400)].map(x => x.join(' ')), ['10 m', '275 m', '1 km', '1,5 km', '23 km']); assert.deepEqual([20, 2580, 3570, 3600, 4320].map(N.minutes), ['1 min', '43 min', '1 h', '1 h', '1 h 12 min']);
 const h = new N.Heading(); h.update(90, null, 10); assert.equal(h.update(200, null, .5), 90);
 assert.ok(N.autoZoom(36, 5000) > N.autoZoom(14, 5000)); assert.ok(N.autoZoom(14, 30) < N.autoZoom(14, 5000));
 const nodes = [pts[5], N.offset(pts[5], 90, 20), pts[12], N.offset(pts[9], 0, 60)].map(([lon, lat]) => ({ lon, lat })); assert.equal(N.mergeSignals(nodes, r.line, 0).length, 2);

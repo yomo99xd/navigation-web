@@ -40,9 +40,13 @@ def web(layers, night):
                       "text-radial-offset": grow(14, 1.15, 16, 1.28, 17, 1.46, 18, 1.7, 19, 1.85)})
         if i == "ampeln": o["icon-size"] = grow(14, .72, 16, 1, 17, 1.2, 18, 1.5, 19, 1.85)
         if i in ("schild-a", "schild-b"): o["text-size"] = grow(14, 12, 16, 13, 17, 15, 18, 18, 19, 21)
+        if i == "route": p["line-color"] = "#5ad1f4" if night else "#1fa8e0"
         if i == "route-casing":
+            # Leuchtspur unter der Route
+            res.append({"id": "route-schein", "type": "line", "source": "route", "layout": {"line-cap": "round", "line-join": "round"},
+                        "paint": {"line-color": "#4fc8ff", "line-opacity": .42 if night else .25, "line-width": stops(*(x if k % 2 == 0 else x * 2.4 + 6 for k, x in enumerate(ROUTE))), "line-blur": stops(*(x if k % 2 == 0 else x * 1.5 + 4 for k, x in enumerate(ROUTE)))}})
             p["line-width"] = stops(*(x if k % 2 == 0 else x + 2.5 for k, x in enumerate(ROUTE)))
-            p["line-color"] = "#1b3f8f" if night else p["line-color"]
+            p["line-color"] = "#1c5f96" if night else "#1272a6"
         if i in ("street-minor", "street-major"):
             big = i == "street-major"
             o.pop("text-letter-spacing", None)
@@ -51,6 +55,13 @@ def web(layers, night):
                       "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 14, 12.5, 15, 14.5 if big else 13.5, 16, 16 if big else 15, 18, 18]})
             p.update({"text-color": "#e6ebf3" if night else "#3c4048", "text-halo-color": "#1b222d" if night else "#ffffff", "text-halo-width": 2})
         if i == "haus-3d":
+            # Bäume in Wald und Park: Schatten am Boden, darüber versetzt Krone und Licht
+            m = lambda v: ["interpolate", ["exponential", 2], ["zoom"], 15, round(v * .68, 2), 19, round(v * 10.9, 2)]
+            off = lambda x, y: ["interpolate", ["exponential", 2], ["zoom"], 15, ["literal", [round(x * .68, 2), round(y * .68, 2)]], 19, ["literal", [round(x * 10.9, 2), round(y * 10.9, 2)]]]
+            for lay, cls in (("baum_wald", "wood"), ("baum_park", "public_park")):
+                for n, rad, col, op, dx, dy, blur in (("schatten", 3.6, "#0a1a18" if night else "#6f7f62", .4, 1.4, 1, .5), ("stamm", 3.1, "#2c5a49" if night else "#8fc08a", 1, 0, -1.2, .1), ("krone", 2.9, "#3f7a61" if night else "#a5d39e", 1, 0, -2.6, .15), ("licht", 1.5, "#5c9b7d" if night else "#c6e8bd", .75, -.7, -3.7, .8)):
+                    res.append({"id": f"baum-{cls}-{n}", "type": "circle", "source": "map", "source-layer": lay, "minzoom": 15.2, "filter": ["==", ["get", "class"], cls],
+                                "paint": {"circle-radius": m(rad), "circle-color": col, "circle-blur": blur, "circle-opacity": ["interpolate", ["linear"], ["zoom"], 15.2, 0, 15.8, op], "circle-translate": off(dx, dy), "circle-translate-anchor": "viewport", "circle-pitch-alignment": "viewport"}})
             # Weicher Schatten am Boden, darüber das Haus in drei Lagen: Die oberen sind schmaler und heller, das ergibt eine runde Dachkante.
             for n in (3, 2, 1):
                 res.append({"id": f"schatten{n}", "type": "fill", "source": "map", "source-layer": f"schatten{n}", "minzoom": 15,
@@ -77,7 +88,7 @@ def web(layers, night):
             line = {"line-cap": "round", "line-join": "round"}
             # Weißer Pfeil auf der Fahrbahn an der nächsten Abbiegung
             res += [{"id": "pfeil-rand", "type": "line", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "LineString"], "layout": line,
-                     "paint": {"line-color": "#1b3f8f", "line-width": stops(14.5, 6, 16, 10, 17, 15, 18, 24, 20, 80)}},
+                     "paint": {"line-color": "#12406e", "line-width": stops(14.5, 6, 16, 10, 17, 15, 18, 24, 20, 80)}},
                     {"id": "pfeil", "type": "line", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "LineString"], "layout": line,
                      "paint": {"line-color": "#ffffff", "line-width": stops(14.5, 4, 16, 7.5, 17, 12, 18, 20, 20, 70)}},
                     {"id": "pfeil-spitze", "type": "symbol", "source": "manoever", "minzoom": 14.5, "filter": ["==", ["geometry-type"], "Point"],

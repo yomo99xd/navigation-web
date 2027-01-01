@@ -75,11 +75,11 @@
       if (f.n === 2) { const e = { tags: [], type: 0, geo: null }; for (const q of fields(b, f.a, f.end)) if (q.n === 3) e.type = q.v; else if (q.n === 4) e.geo = q; else e.tags.push(b.subarray(q.start, q.end)); if (e.geo) { e.parts = decode(b, e.geo.a, e.geo.end, e.type === 3); list.push(e); } }
       else if (f.n === 3 || f.n === 4 || f.n === 15) rest.push(b.subarray(f.start, f.end)); // Schlüssel, Werte, Version
     }
-    const write = (title, shape) => {
+    const write = (title, shape, type) => {
       const o = new Out((end - a) * 2); o.part(1, ENC.encode(title)); for (const r of rest) o.raw(r); o.int(40); o.int(4096 * SCALE);
       for (const e of list) {
-        const parts = shape(e); if (!parts?.length) continue; const geo = encode(parts, e.type); if (!geo.length) continue;
-        const f = new Out(geo.length + 64); for (const t of e.tags) f.raw(t); f.int(24); f.int(e.type); f.part(4, geo); o.part(2, f.done);
+        const parts = shape(e); if (!parts?.length) continue; const geo = encode(parts, type ?? e.type); if (!geo.length) continue;
+        const f = new Out(geo.length + 64); for (const t of e.tags) f.raw(t); f.int(24); f.int(type ?? e.type); f.part(4, geo); o.part(2, f.done);
       }
       out.part(3, o.done);
     };
@@ -98,7 +98,22 @@
       // An Kreuzungen darf die Kurve kaum wandern, sonst passen die Seitenstraßen nicht mehr.
       const ends = new Map(), add = v => { const k = key(v[0], v[1]); ends.set(k, (ends.get(k) ?? 0) + 1); }; for (const e of list) if (e.type === 2) for (const r of e.parts) { add(r[0]); add(r.at(-1)); }
       write(name, e => e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, v => (ends.has(key(v[0], v[1])) ? 1 : 3) * unit)) : e.parts);
-    } else write(name, e => e.type === 3 ? e.parts.map(r => soft(r, true, 22 * unit, () => 5 * unit)) : e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, () => 4 * unit)) : e.parts);
+    } else {
+      if (name === 'landcover' || name === 'park') write(name === 'park' ? 'baum_park' : 'baum_wald', e => e.type === 3 ? [trees(e.parts, (name === 'park' ? 30 : 15) * unit, 1800)].filter(p => p.length) : null, 1);
+      write(name, e => e.type === 3 ? e.parts.map(r => soft(r, true, 22 * unit, () => 5 * unit)) : e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, () => 4 * unit)) : e.parts);
+    }
+  }
+  /** Streut Bäume in eine Fläche: ein lockeres Raster, jeder Baum etwas versetzt und bei jedem Laden gleich. */
+  function trees(rings, gap, limit) {
+    const pts = [], E = 4096 * SCALE; let lo = E, hi = 0; for (const r of rings) for (const v of r) { lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); }
+    const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+    for (let j = Math.max(0, Math.floor(lo / gap)); j * gap < Math.min(E, hi) && pts.length < limit; j++) {
+      const y = (j + .5) * gap, xs = []; if (y >= E) break;
+      for (const r of rings) for (let i = 0, n = r.length; i < n; i++) { const a = r[i], b = r[(i + 1) % n]; if (a[1] > y !== b[1] > y) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.ceil(Math.max(0, xs[k] + gap * .25) / gap); i * gap < Math.min(E, xs[k + 1] - gap * .25) && pts.length < limit; i++) { if (hash(i, j, 3) < .18) continue; pts.push([Math.min(E - 1, Math.max(0, i * gap + (hash(i, j, 1) - .5) * gap * .6)), Math.min(E - 1, Math.max(0, y + (hash(i, j, 2) - .5) * gap * .6))]); }
+    }
+    return pts;
   }
   const SOFT = new Set(['building', 'transportation', 'landcover', 'landuse', 'park', 'water', 'waterway']);
   function tile(buffer, z, y) {

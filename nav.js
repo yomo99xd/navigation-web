@@ -140,7 +140,8 @@ export function km(m) {
   return [v >= 9.95 ? String(Math.round(v)) : v.toFixed(1).replace('.', ',').replace(',0', ''), 'km'];
 }
 export const spokenKm = m => { const [v, u] = km(m); return u === 'm' ? v + ' Metern' : v === '1' ? 'einem Kilometer' : v + ' Kilometern'; };
-export const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? [String(m), 'Min.'] : [Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'), 'Std.']; };
+/** Dauer: bis 59 Minuten „43 min“, darüber „1 h 12 min“. */
+export const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : ''); };
 
 /** Ansagen: auf schnellen Straßen 2 km vorher, überall 1 km vorher, kurz davor und beim Abbiegen. */
 export class Voice {

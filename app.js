@@ -5,8 +5,9 @@ import { icon, turn, ORT } from './icons.js';
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, leben: 1, poi: 1, spd: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
+if (!store.get('pfeil')) { S.car = 0; store.set('pfeil', 1); } // der Pfeil im Ring ersetzt das Auto auf der Karte
 const save = () => store.set('set', S);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const STIL = await (await fetch('stil.json')).json();
@@ -25,7 +26,7 @@ const night = () => S.sat || S.look === 'night' || S.look === 'auto' && dark;
 function style() {
   const sources = { map: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } };
   for (const k of ['route', 'route-fern', 'route-alternatives', 'target', 'ampeln', 'manoever']) sources[k] = { type: 'geojson', data: empty };
-  let layers = structuredClone(STIL[night() ? 'night' : 'day']).filter(l => (S.poi || l.id !== 'poi') && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
+  let layers = structuredClone(STIL[night() ? 'night' : 'day']).filter(l => (S.poi || l.id !== 'poi') && (S.leben || !l.id.startsWith('baum')) && !(S.sat && (l.type === 'background' || l.source === 'map' && l.type !== 'symbol')));
   if (S.sat) {
     // Luftbilder sind im Browser nur von einem anderen Anbieter als Apple möglich.
     sources.bild = { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Luftbild: Esri, Maxar, Earthstar Geographics' };
@@ -58,7 +59,7 @@ const rr = (g, i, r, f, w, h) => { g.fillStyle = f; g.beginPath(); g.roundRect(i
 const tafel = (f, e) => id => sign(id, 24, 20, g => { rr(g, .75, 4.5, f, 24, 20); g.strokeStyle = e; g.stroke(); }, { k: 2, stretchX: [[36, 108]], stretchY: [[18, 102]], content: [36, 18, 108, 102] });
 const SIGN = {
   ampel: id => sign(id, 21, 34, g => { rr(g, 0, 7, '#4a80e0', 21, 34); rr(g, 1, 6, '#e9e9ea', 21, 34); rr(g, 3.6, 3.6, '#2e2f34', 21, 34); ['#e4574f', '#dca03a', '#4c9f66'].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10.5, 9.5 + k * 7.5, 2.9, 0, 7); g.fill(); }); }, { k: 2 }),
-  spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#1b3f8f'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
+  spitze: id => sign(id, 30, 30, g => { g.beginPath(); g.moveTo(15, 3); g.lineTo(27, 21); g.lineTo(3, 21); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#12406e'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }),
   'schild-b': tafel('#facf4d', '#7a6a34'), 'schild-a': tafel('#2c62c8', '#dfe8fa') };
 map.on('styleimagemissing', ({ id }) => {
   if (map.hasImage(id)) return;
@@ -143,17 +144,29 @@ map.on('click', e => {
 // ---------- Auto und Kamera, jedes Bild ----------
 const place = { c: null, h: 0, along: null }; // gezeigte Stelle, läuft zwischen zwei Messungen weiter
 let drawn = '', before = 0, tick = 0;
-const ARROW = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 58"><path d="M23 3 42 54 23 43 4 54Z" fill="#e4002b"/><path d="M23 3 42 54 23 43Z" fill="#8c001a"/></svg>')}")`;
 new Image().src = 'car3d-rundum.webp';
 function drawCar(x, y, turnBy) {
   const el = $('car'), s = Math.min(1, Math.max(.5, 1 - .17 * Math.log2(mpp() / 1.3))) * Math.min(1, Math.max(.6, innerHeight / 620));
-  const kind = S.car ? S.d3 ? '3d' : '2d' : 'pfeil', H = { '3d': 156, '2d': 126, pfeil: 58 }[kind] * s, W = { '3d': H, '2d': H * 180 / 390, pfeil: H * 46 / 58 }[kind];
-  el.hidden = false; el.style.width = W + 'px'; el.style.height = H + 'px';
+  el.hidden = false;
+  // Weißer Pfeil im leuchtenden Ring, im schrägen Blick liegt er flach auf der Straße.
+  if (!S.car) { const z = Math.max(.78, s); el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`; return; }
+  el.className = ''; const kind = S.d3 ? '3d' : '2d', H = { '3d': 156, '2d': 126 }[kind] * s, W = { '3d': H, '2d': H * 180 / 390 }[kind];
+  el.style.width = W + 'px'; el.style.height = H + 'px';
   if (kind === '3d') {
     const i = Math.round(N.norm(turnBy) / 10) % 36;
     el.style.backgroundImage = i ? 'url(car3d-rundum.webp)' : 'url(car3d.png)'; el.style.backgroundSize = i ? '600% 600%' : '100% 100%'; el.style.backgroundPosition = i ? `${i % 6 * 20}% ${Math.floor(i / 6) * 20}%` : '0 0';
-  } else { el.style.backgroundImage = kind === '2d' ? 'url(top.png)' : ARROW; el.style.backgroundSize = '100% 100%'; el.style.backgroundPosition = '0 0'; }
+  } else { el.style.backgroundImage = 'url(top.png)'; el.style.backgroundSize = '100% 100%'; el.style.backgroundPosition = '0 0'; }
   el.style.transform = `translate(${x - W / 2}px,${y - H / 2}px) rotate(${kind === '3d' ? 0 : turnBy}deg)`;
+}
+let under = 90; // Höhe der beiden Leisten unten
+// Lichtpunkte laufen auf der Route voraus und zeigen, wohin es geht.
+const funken = [...document.querySelectorAll('.funke')], ruhig = matchMedia('(prefers-reduced-motion:reduce)');
+function sparks(now) {
+  const on = S.leben && route && prog?.near && !options && !ruhig.matches && place.along != null, L = Math.min(900, cam * .62);
+  funken.forEach((e, i) => {
+    const t = (now / 3200 + i / funken.length) % 1, d = place.along + 25 + t * L; if (!on || d > route.line.length) { e.style.opacity = 0; return; }
+    const q = map.project(route.soft.at(d)); e.style.opacity = Math.sin(Math.PI * t) * .9; e.style.transform = `translate(${q.x}px,${q.y}px) scale(${1.25 - t * .6})`;
+  });
 }
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); before = now; if (!me || document.hidden) return;
@@ -174,11 +187,12 @@ function frame(now) {
   const own = free && !moved && !options;
   if (options || free && !own || now < held) { const q = map.project(place.c); drawCar(q.x, q.y, place.h - map.getBearing()); drawn = ''; }
   else {
-    const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, drop = S.d3 ? .42 : .34, left = wide && nav() ? Math.min(.46 * W, 400) : 0;
+    const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, cy = Math.min(H * (S.d3 ? .71 : .67), H - under - (S.car ? 130 : 92)), left = wide && nav() ? Math.min(.46 * W, 400) : 0;
     const z = own ? map.getZoom() : Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
-    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.car, W, H, left].join();
-    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: H * drop, bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, H * (1 + drop) / 2, 0); }
+    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.car, W, H, left, cy].join();
+    if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
   }
+  bubble(); sparks(now);
   if (now - tick > 330) { tick = now; if (route && !options) drawRoute(); hud(); drawSigns(); }
 }
 
@@ -246,7 +260,7 @@ function overview() {
 }
 function begin(r, simulate) {
   options = null; job++; route = r; track = new N.Tracker(r); prog = track.update(me.c, me.acc, null); voice = new N.Voice(); road = []; signals = []; signalsTo = 0; farFrom = -1; place.along = null; shownSigns = '';
-  clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
+  begun = r.line.length; clearInterval(sim); sim = simulate ? drive(r) : null; B.classList.remove('idle'); bar(); follow0(); drawRoute();
   if (r.line.length < 190000 && r.line.p.length < 15000) // Tempolimits sind eine Zugabe, fehlen sie, gibt es kein Schild
     ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: r.line.p.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action: 'include' } }), 'text/plain').then(x => { if (route === r) road = N.parseRoad(x, r.line.length); }, () => {});
 }
@@ -273,15 +287,19 @@ const set = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTM
 const plate = s => { const m = number(s); return m ? `<i class="sch ${m[1] === 'A' ? 'a' : ''}">${m[2]}</i>` : esc(s); };
 const title = m => m.kind === 'ziel' ? esc(dest?.name ?? 'Ziel') : [m.exit && `Ausfahrt ${esc(m.exit)}`, m.kind === 'kreisel' && m.round ? `${m.round}. Ausfahrt` : '', m.street && plate(m.street)].filter(Boolean).join(' ') || esc(m.toward || m.text);
 const clock = t => t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-let list = false;
+let list = false, begun = 1;
 function hud() {
   const k = Math.round(me.v * 3.6), lim = here()?.limit, m = nextMan();
   $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
   if (route && prog && m) {
     const d = Math.max(0, m.along - (place.along ?? prog.along)), rest = Math.max(0, route.line.length - prog.along), sec = route.time * rest / route.line.length, i = route.man.indexOf(m);
     set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + (innerHeight < 760 ? 4 : 5)).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));
-    set('eta', [[clock(new Date(Date.now() + sec * 1000)), 'Ankunft'], N.minutes(sec), N.km(rest)].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')); set('str', plate(here()?.name ?? ''));
+const [km, unit] = N.km(rest);
+    set('eta', `<span><b>${clock(new Date(Date.now() + sec * 1000))}</b> Ankunft</span><span class="dauer"><b>${N.minutes(sec)}</b></span><span><b>${km}</b> ${unit}</span>`);
+    $('weg').style.transform = `scaleX(${Math.min(1, Math.max(.02, 1 - rest / begun)).toFixed(3)})`;
+    set('str', plate(here()?.name ?? ''));
   }
+  under = innerHeight - $('foot').offsetTop; B.style.setProperty('--u', under + 'px');
   const wide = innerWidth > innerHeight && innerHeight <= 540; B.style.setProperty('--y', nav() && !wide ? $('turn').offsetTop + $('turn').offsetHeight + 10 + 'px' : 'calc(16px + var(--t))');
   const b = N.norm(map.getBearing());
   set('komp', `<svg viewBox="-29 -29 58 58"><g transform="rotate(${-Math.round(b)})">${Array.from({ length: 16 }, (_, i) => `<rect x="-1" y="-26" width="2" height="5" rx="1" fill="currentColor" opacity="${i % 4 ? .35 : .95}" transform="rotate(${i * 22.5})"/>`).join('')}<path d="M0-28 5-20H-5z" fill="#ff453a"/></g></svg>` + ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8]);
@@ -289,7 +307,7 @@ function hud() {
 }
 let tt; function toast(s, ms = 5000) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(quiet, ms); } const quiet = () => $('toast').classList.remove('on');
 const sheet = h => { $('sheet').innerHTML = h; $('sheet').classList.add('on'); }, close = () => { $('sheet').classList.remove('on'); document.activeElement?.blur(); };
-function bar() { $('bar').innerHTML = [['such', 'such', 'Suchen'], ['ende', 'ende', 'Route beenden', !nav()], ['ton', S.voice ? 'laut' : 'stumm', 'Sprachführung'], ['alt', 'alt', 'Andere Route', !nav()], ['zahn', 'zahn', 'Einstellungen']].map(([a, i, l, x]) => `<button data-a="${a}" aria-label="${l}" ${x ? 'disabled' : ''}>${icon(i)}</button>`).join(''); }
+function bar() { $('bar').innerHTML = [['such', 'such', 'Suchen'], ['ende', 'ende', 'Route beenden', !nav()], ['ton', S.voice ? 'laut' : 'stumm', 'Sprachführung'], ['alt', 'alt', 'Andere Route', !nav()], ['zahn', 'zahn', 'Einstellungen']].map(([a, i, l, x]) => `<button data-a="${a}" aria-label="${l}" class="${i}" ${x ? 'disabled' : ''}>${icon(i)}</button>`).join(''); }
 
 let hits = [], saving = '', typing;
 const row = (p, i, extra = '') => `<button class="row" data-p="${i}"><span>${esc(p.name)}<small>${esc(p.detail)}</small></span><span>${extra || (me ? N.km(N.dist(me.c, p.c)).join(' ') : '')}</span></button>`;
@@ -312,10 +330,10 @@ async function find(q) {
 }
 // Angetippter Ort oder gehaltene Stelle: erst fragen, dann Routen suchen. Die Adresse kommt nach, sobald der Suchdienst antwortet.
 let offered = null, offers = 0;
-const unmark = () => { if (!offered) return; offered = null; offers++; farFrom = -1; drawRoute(); }, dismiss = () => { close(); unmark(); };
+const unmark = () => { if (!offered) return; offered = null; offers++; farFrom = -1; $('frage').className = ''; drawRoute(); }, dismiss = () => { close(); unmark(); };
 async function offer(p, art = '') {
-  const id = ++offers; offered = p; farFrom = -1; drawRoute(); quiet();
-  const show = () => sheet(`<header><h2>${esc(p.name || 'Hierhin navigieren?')}</h2></header><p class="ort">${[art, p.name ? p.detail : p.address ?? 'Punkt auf der Karte', me && N.km(N.dist(me.c, p.c)).join(' ') + ' entfernt'].filter(Boolean).map(esc).join(' · ')}</p>${nav() ? '<p class="note">Deine laufende Route wird ersetzt, sobald du die neue startest.</p>' : ''}<div class="go"><button class="alt" data-a="zu">Nein</button><button data-a="hin">${p.name ? 'Dorthin navigieren' : 'Ja, navigieren'}</button></div>`);
+  const id = ++offers; offered = p; farFrom = -1; drawRoute(); quiet(); close();
+  const show = () => { const far = me && N.km(N.dist(me.c, p.c)).join(' '), where = p.name ? p.detail : p.address ?? ''; $('frage').innerHTML = `<button class="x" data-a="zu" aria-label="Schließen">×</button><b>${esc(p.name || 'Hierhin navigieren?')}</b><small>${[art, far].filter(Boolean).map(esc).join(' · ')}</small>${where ? `<small>${esc(where)}</small>` : ''}<button class="hin" data-a="hin">${icon('mitte')}${p.name ? 'Dorthin' : 'Ja, los'}</button>`; $('frage').className = 'on'; bubble(); };
   show();
   try {
     const [q] = N.parsePlaces(await ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: p.c[1].toFixed(5), lon: p.c[0].toFixed(5), lang: 'de' })));
@@ -324,13 +342,20 @@ async function offer(p, art = '') {
     show();
   } catch { /* ohne Adresse geht es auch */ }
 }
+// Das kleine Feld hängt an der angetippten Stelle und wandert mit der Karte.
+function bubble() {
+  if (!offered) return; const e = $('frage'), q = map.project(offered.c), w = e.offsetWidth, h = e.offsetHeight, top = nav() ? $('turn').offsetTop + $('turn').offsetHeight + 8 : 12;
+  const below = q.y - h - 26 < top, x = Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)), y = Math.max(top, Math.min(innerHeight - under - h - 8, below ? q.y + 26 : q.y - h - 26));
+  e.style.transform = `translate(${x}px,${y}px)`; e.style.setProperty('--z', Math.max(20, Math.min(w - 20, q.x - x)) + 'px'); e.classList.toggle('unten', below);
+  e.classList.toggle('los', Math.abs((below ? y - 26 : y + h + 26) - q.y) > 3 || q.x < 6 || q.x > innerWidth - 6);
+}
 function choose() {
-  sheet(`<header><h2>${esc(dest.name)}</h2><button data-a="abbruch">Abbrechen</button></header>` + options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time).join(' ')}</b><small>${r.via ? 'über ' + esc(r.via) : ''}${r.toll ? ' · Maut' : ''}</small></span><span>${N.km(r.line.length).join(' ')}</span></button>`).join('') + '<div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>'); overview();
+  sheet(`<header><h2>${esc(dest.name)}</h2><button data-a="abbruch">Abbrechen</button></header>` + options.map((r, i) => `<button class="row" data-r="${i}" aria-pressed="${i === sel}"><span><b>${N.minutes(r.time)}</b><small>${r.via ? 'über ' + esc(r.via) : ''}${r.toll ? ' · Maut' : ''}</small></span><span>${N.km(r.line.length).join(' ')}</span></button>`).join('') + '<div class="go"><button class="alt" data-a="probe">Probefahrt</button><button data-a="los">Los</button></div><p class="note">Die Fahrzeit berücksichtigt keinen aktuellen Verkehr.</p>'); overview();
 }
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`, line = (t, h) => `<div class="set"><span>${t}</span>${h}</div>`, tog = (k, t) => line(t, `<button class="tog" role="switch" data-t="${k}" aria-checked="${!!S[k]}" aria-label="${t}"><i></i></button>`);
 function settings() {
   const y = $('sheet').scrollTop;
-  sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[1, 'Mein Auto'], [0, 'Pfeil']])) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
+  sheet('<header><h2>Einstellungen</h2><button data-a="zu">Fertig</button></header>' + line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']])) + line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']])) + line('Ansicht', seg('d3', [[0, '2D von oben'], [1, '3D']])) + line('Fahrzeug', seg('car', [[1, 'Mein Auto'], [0, 'Pfeil']])) + tog('auto', 'Auto-Zoom') + tog('poi', 'Orte auf der Karte') + tog('leben', 'Lebendige Karte') + tog('spd', 'Tempo und Tempolimit') + tog('voice', 'Sprachführung') + tog('toll', 'Maut vermeiden') + tog('bab', 'Autobahnen vermeiden')
     + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, dein Ziel und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
 }
@@ -346,13 +371,13 @@ B.addEventListener('click', e => {
   else if (q.p) { const p = hits[q.p]; if (saving) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); search(); } else goTo(p); }
   else if (q.f) search(q.f); else if (q.r) { sel = +q.r; drawRoute(); choose(); }
   else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; save(); if (q.k === 'look' || q.k === 'sat') restyle(); else { drawn = ''; drawSigns(); } settings(); }
-  else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi') restyle(); bar(); settings(); }
+  else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
 B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => find(e.target.value), 350); } });
 B.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(typing); find(e.target.value); e.target.blur(); } });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('day', !night());
+$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('day', !night()); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); };
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
