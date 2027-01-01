@@ -230,6 +230,8 @@ function sparks(now) {
     const q = map.project(route.soft.at(d)); e.style.opacity = Math.sin(Math.PI * t) * .9; e.style.transform = `translate(${q.x}px,${q.y}px) scale(${1.25 - t * .6})`;
   });
 }
+/** Höhe des Fahrers auf dem Bildschirm. Tempo und Tempolimit stehen am rechten Rand auf gleicher Höhe. */
+const fahrerY = () => Math.min(innerHeight * (S.d3 ? .71 : .67), innerHeight - under - (S.car ? 130 : 92));
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); before = now; if (!me || document.hidden) return;
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
@@ -250,7 +252,7 @@ function frame(now) {
   const own = free && !moved && !options;
   if (options || free && !own || now < held) { const q = map.project(place.c); drawCar(q.x, q.y, place.h - map.getBearing()); drawn = ''; }
   else {
-    const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, cy = Math.min(H * (S.d3 ? .71 : .67), H - under - (S.car ? 130 : 92)), left = wide && nav() ? Math.min(.46 * W, 400) : 0;
+    const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, cy = fahrerY(), left = wide && nav() ? Math.min(.46 * W, 400) : 0;
     const z = own ? map.getZoom() : Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
     const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.bau, S.car, W, H, left, cy].join();
     if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? immersiv() ? 58 : 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
@@ -276,7 +278,7 @@ function waehle(i) { // i darf über den Rand laufen, 3 ist wieder WhatsApp
   if (wahl === 0 && menueAn) { void ziele[0].offsetWidth; ziele[0].classList.add('zaehlt'); warte = setTimeout(() => ziele[0].click(), 3000); }
 }
 window.addEventListener('resize', reihe);
-function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else drawn = ''; waehle(Math.round((pos - 1) / 3) * 3 + 1); }
+function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else { drawn = ''; window.wecken?.(); } waehle(Math.round((pos - 1) / 3) * 3 + 1); }
 function menueZeigen() {
   set('uhr', clock(new Date())); const name = nav() && here()?.name; if (name) set('wo', plate(name)); else if (wo) set('wo', esc(wo.name)); if (!window.gestartet || name || !me || Date.now() - woZeit < 12000 || wo && N.dist(wo.c, me.c) < 80) return;
   woZeit = Date.now(); const c = me.c;
@@ -423,7 +425,7 @@ const [km, unit] = N.km(rest);
     $('weg').style.transform = `scaleX(${Math.min(1, Math.max(.02, 1 - rest / begun)).toFixed(3)})`;
     set('str', plate(here()?.name ?? '')); set('strasse', plate(here()?.name ?? ''));
   }
-  under = innerHeight - $('foot').offsetTop; B.style.setProperty('--u', under + 'px');
+  under = innerHeight - $('foot').offsetTop; B.style.setProperty('--u', under + 'px'); B.style.setProperty('--f', Math.round(fahrerY()) + 'px');
   const wide = innerWidth > innerHeight && innerHeight <= 540; B.style.setProperty('--y', nav() && !wide ? $('turn').offsetTop + $('turn').offsetHeight + 10 + 'px' : 'calc(16px + var(--t))');
   const b = N.norm(map.getBearing());
   set('komp', `<svg viewBox="-29 -29 58 58"><g transform="rotate(${-Math.round(b)})">${Array.from({ length: 16 }, (_, i) => `<rect x="-1" y="-26" width="2" height="5" rx="1" fill="currentColor" opacity="${i % 4 ? .35 : .95}" transform="rotate(${i * 22.5})"/>`).join('')}<path d="M0-28 5-20H-5z" fill="#ff453a"/></g></svg>` + ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8]);
@@ -512,6 +514,15 @@ const act = {
   alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); if (immersiv()) restyle(); else drawSigns(); },
   abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
   los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Das Auto fährt die Route von selbst ab.'); } };
+// Ruhe: Nach zehn Sekunden ohne Benutzung wird die Bedienleiste kleiner, Kompass und Menüknopf werden durchsichtig.
+// Der erste Tipp holt sie zurück, erst der nächste wählt aus.
+const ruhe = {}, RUHE = 1e4;
+function wecken(g) { for (const k of g ? [g] : ['unten', 'oben']) { clearTimeout(ruhe[k]); B.classList.remove('ruhe-' + k); ruhe[k] = setTimeout(() => B.classList.add('ruhe-' + k), RUHE); } }
+window.wecken = wecken;
+B.addEventListener('click', e => {
+  const g = e.target.closest('#bar') ? 'unten' : e.target.closest('#komp,#heim') ? 'oben' : ''; if (!g) return;
+  const schlief = B.classList.contains('ruhe-' + g); wecken(g); if (schlief && e.detail) { e.stopPropagation(); e.preventDefault(); } // e.detail ist 0 bei Tastatur und VoiceOver
+}, true);
 B.addEventListener('click', e => {
   const b = e.target.closest('button'), q = b?.dataset; if (!b) return;
   if (q.a) act[q.a]();
