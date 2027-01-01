@@ -485,7 +485,7 @@ function abfahrt(m, d) {
     nochmal(() => ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: stueck.map(([lon, lat]) => ({ lat, lon })), costing: 'auto', shape_match: 'walk_or_snap', filters: { attributes: ['edge.end_shape_index', 'shape', 'node.type', 'node.intersecting_edge.use', 'node.intersecting_edge.driveability'], action: 'include' } }), 'text/plain')).then(x => { m.davor = N.andereAbfahrten(x, lang, m.along - von)?.map(s => von + s); }, () => {});
   }
   const an = m.ab && d <= 2000 && d > 5 && !list && !options && !pin && !!prog?.treu; B.classList.toggle('abfahren', an); if (!an) return;
-  const jetzt = m.along - d, satz = !m.davor ? '' : m.davor.some(s => s > jetzt + 5) ? '<em>Noch nicht abfahren</em>' : '<strong>Bitte nehmen Sie die nächste Abfahrt</strong>';
+  const jetzt = m.along - d, satz = !m.davor ? '' : m.davor.some(s => s > jetzt + 5) ? '<em>Noch nicht abfahren</em>' : '<strong>Bitte nehmen Sie<br>die nächste Abfahrt</strong>';
   set('abfahrt', `<p><b>${N.km(d).join(' ')}</b>${m.exit ? `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V4M8 15 17 6M11 5.500h6.500V12"/></svg>${esc(m.exit)}</i>` : ''}</p>${satz || `<em>Abfahrt${m.toward ? ' ' + esc(m.toward.split(', ')[0]) : ''}</em>`}`);
 }
 function hud() {
