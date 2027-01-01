@@ -72,7 +72,7 @@ def web(layers, night):
             low = ["coalesce", ["get", "render_min_height"], 0]
             # Beim Herauszoomen werden Häuser höher gezeichnet, niedrige am stärksten, damit sie nicht zu Krümeln schrumpfen.
             tall = lambda v, k: ["+", v, ["*", k - 1, ["min", v, 24]]]
-            STUFEN = ((13.5, 0), (14, 3.4), (15, 2.7), (16, 1.9), (17, 1.25), (18, 1))
+            STUFEN = ((13.5, 0), (14, 3.4), (15, 2.7), (16, 2.1), (17, 1.35), (18, 1))
             grow = lambda v, plus=None: ["interpolate", ["linear"], ["zoom"], *(y for z, k in STUFEN for y in (z, 0 if not k else tall(v, k) if plus is None else ["+", tall(v, k), ["*", plus, .85 * k]]))]
             # Acht leise Farbtöne für Wände und Dächer. Hohe Häuser sind etwas heller.
             ton = lambda c: ["match", ["coalesce", ["get", "ton"], 0], *(y for n, x in enumerate(c[1:], 1) for y in (n, x)), c[0]]
@@ -81,6 +81,9 @@ def web(layers, night):
             flach = ("#50627f", "#576580", "#5b627f", "#4d6680", "#61718c", "#485975", "#565c7b", "#516982") if night else ("#ebe8e1", "#ece4da", "#eae0d8", "#e2e4e2", "#f1eee8", "#dedad1", "#e8e1dc", "#e3e6df")
             dunkel = ("#4a5c7c", "#5d5a74", "#665a6c", "#486374", "#5a6a86", "#414f6b", "#57547a", "#4d6a78") if night else ("#cbc4b8", "#cfae9c", "#c9a18d", "#b9bfc0", "#d6cfc4", "#b5aea3", "#ccb5aa", "#bcc4b8")
             hell = ("#64789c", "#7a7490", "#857487", "#618093", "#7888a6", "#586a8a", "#726e98", "#678896") if night else ("#e0dacf", "#e6c8b7", "#e1bba8", "#d2d8d9", "#ebe5db", "#ccc5ba", "#e3cec4", "#d5ddd1")
+            # Nur ein Hauch Farbe: alle Töne rücken zum Grundton.
+            leise = lambda c, k: tuple("#" + "".join(f"{round(int(x[i:i+2], 16) * k + int(c[0][i:i+2], 16) * (1 - k)):02x}" for i in (1, 3, 5)) for x in c)
+            wand, hoch, flach = (leise(c, .7) for c in (wand, hoch, flach)); dunkel, hell = (leise(c, .58) for c in (dunkel, hell))
             base = l; seite = ["interpolate", ["linear"], h, 4, ton(wand), 30, ton(hoch)]; st = ["get", "st"]
             first = ["case", ["==", ["get", "hell"], 1], ton(hell), ton(dunkel)]
             for (name, rund, spitze), (z0, z1) in ((("building", ("dach1", "dach2"), "first"), (17.2, 24)), (("gross0", ("gross0d",), "gross0f"), (16.1, 17.2)), (("gross1", ("gross1d",), "gross1f"), (15, 16.1)), (("gross2", ("gross2d",), "gross2f"), (13.5, 15))):

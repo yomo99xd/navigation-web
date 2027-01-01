@@ -210,21 +210,37 @@ function frame(now) {
 }
 
 // ---------- Startmenü ----------
-// Die Auswahl wandert wie im Auto: nach links wischen geht zu WhatsApp, nach rechts zu Spotify.
+// Die Auswahl wandert wie im Auto: die Symbole folgen dem Finger, das gewählte rückt groß in die Mitte, und die Reihe läuft im Kreis.
 let menueAn = true, wahl = 1, warte = 0, wo = null, woZeit = 0; const ziele = [...document.querySelectorAll('.ziel')];
-function waehle(i) {
-  wahl = Math.max(0, Math.min(2, i)); clearTimeout(warte); ziele.forEach((e, k) => e.classList.toggle('an', k === wahl)); ziele[0].classList.remove('zaehlt');
+let pos = 1, lauf = 0; // pos ist die gezeigte Stelle der Reihe, auch zwischen zwei Symbolen
+function reihe() {
+  const step = Math.min(innerWidth * (innerWidth > innerHeight ? .33 : .35), 330);
+  ziele.forEach((e, k) => { let d = ((k - pos) % 3 + 4.5) % 3 - 1.5; const n = Math.abs(d); e.style.transform = `translate(-50%,-50%) translateX(${(d * step).toFixed(1)}px) scale(${(k === 1 ? 1.06 - .36 * n : 1.3 - .52 * n).toFixed(3)})`; e.style.opacity = (n > 1 ? Math.max(0, .6 - (n - 1) * 1.4) : 1 - .4 * n).toFixed(2); e.style.zIndex = n < .5 ? 2 : 1; });
+}
+function gleite(ziel) {
+  cancelAnimationFrame(lauf); let last = performance.now(); const von = () => ziel - pos;
+  const s = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; pos += von() * (1 - Math.exp(-dt * 11)); if (Math.abs(von()) < .002) pos = ((ziel % 3) + 3) % 3; else lauf = requestAnimationFrame(s); reihe(); }; lauf = requestAnimationFrame(s);
+}
+function waehle(i) { // i darf über den Rand laufen, 3 ist wieder WhatsApp
+  wahl = ((i % 3) + 3) % 3; clearTimeout(warte); ziele.forEach((e, k) => e.classList.toggle('an', k === wahl)); ziele[0].classList.remove('zaehlt'); gleite(i);
   if (wahl === 0 && menueAn) { void ziele[0].offsetWidth; ziele[0].classList.add('zaehlt'); warte = setTimeout(() => ziele[0].click(), 3000); }
 }
-function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else drawn = ''; waehle(1); }
+window.addEventListener('resize', reihe);
+function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else drawn = ''; waehle(Math.round((pos - 1) / 3) * 3 + 1); }
 function menueZeigen() {
   set('uhr', clock(new Date())); const name = nav() && here()?.name; if (name) set('wo', plate(name)); else if (wo) set('wo', esc(wo.name)); if (!window.gestartet || name || !me || Date.now() - woZeit < 12000 || wo && N.dist(wo.c, me.c) < 80) return;
   woZeit = Date.now(); const c = me.c;
   ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: c[1].toFixed(4), lon: c[0].toFixed(4), lang: 'de' })).then(r => { const p = r.features?.[0]?.properties, n = p && (p.street ?? (p.osm_key === 'highway' ? p.name : null) ?? p.district ?? p.city ?? p.name); if (n) { wo = { name: n, c }; set('wo', esc(n)); } }, () => {});
 }
-{ let a = null; const e = $('menue');
-  e.addEventListener('touchstart', t => { a = t.touches.length === 1 ? [t.touches[0].clientX, t.touches[0].clientY] : null; }, { passive: true });
-  e.addEventListener('touchend', t => { if (!a) return; const q = t.changedTouches[0], x = q.clientX - a[0], y = q.clientY - a[1]; a = null; if (Math.abs(x) > 36 && Math.abs(x) > Math.abs(y)) { if (t.cancelable) t.preventDefault(); waehle(wahl + Math.sign(x)); } });
+{ let a = null, zieht = false, p0 = 0, v = 0, lx = 0, lt = 0; const e = $('menue'), breit = () => Math.min(innerWidth * (innerWidth > innerHeight ? .33 : .35), 330);
+  e.addEventListener('touchstart', t => { a = t.touches.length === 1 ? [t.touches[0].clientX, t.touches[0].clientY] : null; zieht = false; p0 = pos; v = 0; }, { passive: true });
+  e.addEventListener('touchmove', t => {
+    if (!a) return; const x = t.touches[0].clientX, dx = x - a[0], now = performance.now();
+    if (!zieht) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(t.touches[0].clientY - a[1])) return; zieht = true; a[0] = x; lx = x; lt = now; cancelAnimationFrame(lauf); clearTimeout(warte); ziele[0].classList.remove('zaehlt'); return; }
+    if (now > lt) v = .6 * v + .4 * (x - lx) / (now - lt); lx = x; lt = now; pos = p0 - (x - a[0]) / breit(); reihe();
+  }, { passive: true });
+  for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, t => { if (a && zieht) { if (t.cancelable) t.preventDefault(); const s = p0 - Math.sign(lx - a[0] || 1), weit = Math.abs(pos - p0) > .32 || Math.abs(v) > .25 && v * (lx - a[0]) > 0; waehle(Math.round(weit ? (Math.abs(pos - p0) > 1.3 ? pos : s) : p0)); } a = null; zieht = false; }); }
+{
   // Nach dem Öffnen einer anderen App steht die Auswahl wieder auf der Navigation.
   for (const z of [ziele[0], $('zuspotify')]) z.addEventListener('click', () => { clearTimeout(warte); ziele[0].classList.remove('zaehlt'); setTimeout(() => waehle(1), 900); }); }
 
@@ -232,7 +248,7 @@ function menueZeigen() {
 const taste = (a, i, l) => `<button data-a="${a}" aria-label="${l}">${icon(i)}</button>`;
 function musik() {
   if (document.hidden) return; if (menueAn || S.musik) SP.schauen(); const x = SP.jetzt(), t = x && taste('lzurueck', 'lied1', 'Vorheriger Titel') + taste('lpause', x.an ? 'halt2' : 'spiel', x.an ? 'Pause' : 'Abspielen') + taste('lweiter', 'lied2', 'Nächster Titel');
-  set('lied', esc(x?.titel ?? 'Musik')); set('tasten', t ?? ''); $('musik').hidden = !(x && S.musik && nav());
+  set('lied', esc(x?.titel ?? 'Musik')); set('tasten', t ?? ''); $('musik').hidden = !(x && S.musik);
   if (x) set('musik', `${/^https:\/\//.test(x.bild) ? `<img src="${esc(x.bild)}" alt="">` : `<i class="bild">${icon('note')}</i>`}<span><b>${esc(x.titel)}</b><small>${esc(x.von)}</small></span>${t}`);
 }
 const lied = was => async () => { const p = SP.steuern(was); musik(); const t = await p; if (t) toast(t); };

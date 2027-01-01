@@ -152,7 +152,7 @@
       // Beim Herauszoomen wachsen die Häuser in drei Stufen, kleine am stärksten, aber nie in die Straße oder in den Nachbarn hinein.
       const klein = e => Math.max(0, Math.min(1, (Math.log(1600) - Math.log(Math.max(e.a, 1))) / (Math.log(1600) - Math.log(200))));
       const wuchs = (k, g, eng) => e => Math.max(.5, Math.min(g + (k - g) * klein(e), e.platz * eng + .4));
-      for (const [n, k, g, eng, min, rund, steps] of [['gross0', 2.6, .6, .8, 18, .9, 4], ['gross1', 5.5, 1.6, .95, 28, 1.3, 3], ['gross2', 9, 3.6, 1.25, 45, 2.4, 2]]) {
+      for (const [n, k, g, eng, min, rund, steps] of [['gross0', 4.2, .7, .9, 18, .9, 4], ['gross1', 8, 1.8, 1.05, 28, 1.3, 3], ['gross2', 11, 3.8, 1.3, 45, 2.4, 2]]) {
         const size = wuchs(k, g, eng), ring = e => [inset(e.rough, -size(e) * unit * e.s), ...big(e, 260).map(r => inset(r, -size(e) * unit * e.s))]; for (const e of houses) e.block = e.a > min ? ring(e) : null;
         schreibe(n, sammle(e => e.block, e => e.block, haus), eigen); schreibe(n + 'd', sammle(e => e.block && !spitz(e), e => e.block.map(r => inset(r, rund * unit * e.s)), haus), eigen); dach(n + 'f', steps, size);
         if (n === 'gross1') schreibe('schattenb', sammle(e => e.block, e => [inset(e.block[0], -2 * unit * e.s)], () => []));
