@@ -12,6 +12,7 @@ Reine statische Seite ohne Bauschritt. Der Standort bleibt im Browser. Nur für 
 Das sind Gemeinschaftsserver für geringe Nutzung. Für viele Nutzer gehören eigene oder bezahlte Server in `app.js`.
 
 - `nav.js` Rechenkern, geprüft mit `node test/nav.test.mjs`
+- `weich.js` rundet Häuser, Straßen und Flächen, bevor die Karte sie zeichnet
 - `stil.json` Kartenstil, erzeugt mit `stil.py`
 - `test/fahrt.mjs` Probefahrt in Safaris Browserkern mit den echten Diensten
 
