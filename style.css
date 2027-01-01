@@ -149,3 +149,5 @@ button.set{width:100%;text-align:left}.set small{display:block;color:var(--dim);
 .ruhe-unten:not(.setzen) #bar{transform:scale(.76);opacity:.72}.ruhe-unten:not(.setzen) #foot>:not(#bar){transform:translateY(14px)}.ruhe-oben #komp,.ruhe-oben #heim{opacity:.34}
 @media(orientation:landscape) and (max-height:540px){#bar{height:48px;border-radius:24px}#bar button{margin:5px 2px}.ruhe-unten:not(.setzen) #foot>:not(#bar){transform:translateY(11px)}#eta .dauer{padding:3px 9px}}
 @media(prefers-reduced-motion:reduce){#bar,#foot>:not(#bar),#komp,#heim{transition:none}}
+/* Pfeil in der Farbe der Route, auch in der räumlichen Darstellung */
+body.immersiv:not(.rot){--weg:#5cecec;--wegd:#36bfc4}body.immersiv.flach:not(.rot){--weg:#4596f2;--wegd:#2b76cf}body.immersiv.day:not(.rot){--weg:#12b9cf;--wegd:#0d95a8}body.immersiv.flach.day:not(.rot){--weg:#1f78f0;--wegd:#175fc2}

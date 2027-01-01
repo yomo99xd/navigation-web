@@ -8,7 +8,7 @@ const WEGE = { autobahn: [[13.2822, 52.5085], [13.3300, 52.4700], [14, 14, 14, 1
 await Promise.all(Object.entries(WEGE).map(async ([name, [von, nach, pausen]]) => {
   const c = await b.newContext({ ...devices['iPhone 15'], locale: 'de-DE', geolocation: { longitude: von[0], latitude: von[1], accuracy: 8 }, permissions: ['geolocation'] }), p = await c.newPage(), shot = n => p.screenshot({ path: `bilder/i-${name}-${n}.png` }); { const tap = p.tap.bind(p); p.tap = async (...a) => { await p.evaluate(() => window.wecken?.()).catch(() => {}); return tap(...a); }; }
   p.on('pageerror', e => log.push(`FEHLER ${name} ${e.stack}`)); p.on('console', m => m.type() === 'error' && log.push(`${name} ${m.text().slice(0, 220)}`));
-  await p.addInitScript(nach => { localStorage.setItem('nav-set', JSON.stringify({ bau: 1, car: 1, musik: 0 })); localStorage.setItem('nav-pfeil', '1'); localStorage.setItem('nav-schraeg', '1'); localStorage.setItem('nav-fav', JSON.stringify({ Zuhause: { name: 'Testziel', detail: '', c: nach } })); }, nach);
+  await p.addInitScript(nach => { localStorage.setItem('nav-set', JSON.stringify({ bau: 1, musik: 0 })); localStorage.setItem('nav-pfeil', '1'); localStorage.setItem('nav-schraeg', '1'); localStorage.setItem('nav-fav', JSON.stringify({ Zuhause: { name: 'Testziel', detail: '', c: nach } })); }, nach);
   try {
     await p.goto('http://localhost:8082/'); await p.tap('#los'); await p.waitForTimeout(3500); await p.tap('[data-a=navi]'); await p.waitForTimeout(8000); await shot('0');
     await p.tap('#heim'); await p.waitForTimeout(600); await p.tap('#heimweg'); await p.waitForSelector('[data-a=probe]', { timeout: 30000 }); await p.waitForTimeout(1500); await p.tap('[data-a=probe]');

@@ -7,9 +7,9 @@ import { ebenen, zeichen, meter } from './stadt.js';
 const $ = id => document.getElementById(id), B = document.body;
 const ROUTER = 'https://valhalla1.openstreetmap.de', SEARCH = 'https://photon.komoot.io/api/', OVERPASS = 'https://overpass-api.de/api/interpreter';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nav-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav-' + k, JSON.stringify(v)); } catch { /* privater Modus */ } } };
-const S = { sat: 0, look: 'night', d3: 1, auto: 1, car: 0, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
+const S = { sat: 0, look: 'night', d3: 1, auto: 1, rot: 0, bau: 0, leben: 1, poi: 1, spd: 1, musik: 1, voice: 1, toll: 0, bab: 0, ...store.get('set', {}) };
 if (!store.get('schraeg')) { S.d3 = 1; store.set('schraeg', 1); } // schräger Blick ist seit dem Umbau der Karte der Standard
-if (!store.get('pfeil')) { S.car = 0; store.set('pfeil', 1); } // der Pfeil im Ring ersetzt das Auto auf der Karte
+delete S.car; delete S.pfeil; // früher gab es ein Auto als Symbol, jetzt nur noch den Pfeil
 const save = () => store.set('set', S);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const STIL = await (await fetch('stil.json')).json();
@@ -85,7 +85,7 @@ map.on('styleimagemissing', ({ id }) => {
 let ready = false, shownSigns = '', farFrom = -1, eigenName = '', grundFilter = null;
 const put = (id, d) => map.getSource(id)?.setData(d);
 map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; brueckenBis = null; leer = false; drawRoute(); drawSigns(); zebra(true); });
-const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); };
+const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('flach', !S.d3); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
 Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
 
@@ -206,19 +206,11 @@ map.on('click', e => {
 // ---------- Auto und Kamera, jedes Bild ----------
 const place = { c: null, h: 0, along: null }; // gezeigte Stelle, läuft zwischen zwei Messungen weiter
 let drawn = '', before = 0, tick = 0;
-new Image().src = 'car3d-rundum.webp';
 function drawCar(x, y, turnBy) {
   const el = $('car'), s = Math.min(1, Math.max(.5, 1 - .17 * Math.log2(mpp() / 1.3))) * Math.min(1, Math.max(.6, innerHeight / 620));
-  el.hidden = false; if (immersiv()) $('strasse').style.transform = `translate(${x}px,${y + (S.car ? S.d3 ? 50 : 66 : 44) * s + 6}px) translateX(-50%)`;
-  // Weißer Pfeil im leuchtenden Ring, im schrägen Blick liegt er flach auf der Straße.
-  if (!S.car) { const z = Math.max(.78, s); el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`; return; }
-  el.className = ''; const kind = S.d3 ? '3d' : '2d', H = { '3d': immersiv() ? 112 : 156, '2d': 126 }[kind] * s, W = { '3d': H, '2d': H * 180 / 390 }[kind];
-  el.style.width = W + 'px'; el.style.height = H + 'px';
-  if (kind === '3d') {
-    const i = Math.round(N.norm(turnBy) / 10) % 36;
-    el.style.backgroundImage = i ? 'url(car3d-rundum.webp)' : 'url(car3d.png)'; el.style.backgroundSize = i ? '600% 600%' : '100% 100%'; el.style.backgroundPosition = i ? `${i % 6 * 20}% ${Math.floor(i / 6) * 20}%` : '0 0';
-  } else { el.style.backgroundImage = 'url(top.png)'; el.style.backgroundSize = '100% 100%'; el.style.backgroundPosition = '0 0'; }
-  el.style.transform = `translate(${x - W / 2}px,${y - H / 2}px) rotate(${kind === '3d' ? 0 : turnBy}deg)`;
+  el.hidden = false; if (immersiv()) $('strasse').style.transform = `translate(${x}px,${y + 44 * s + 6}px) translateX(-50%)`;
+  // Pfeil im leuchtenden Ring, im schrägen Blick liegt er flach auf der Straße.
+  const z = Math.max(.78, s); el.className = 'pf'; el.style.cssText = `transform:translate(${x}px,${y}px) scale(${z},${S.d3 ? z * .76 : z}) rotate(${turnBy}deg)`;
 }
 let under = 90; // Höhe der beiden Leisten unten
 // Lichtpunkte laufen auf der Route voraus und zeigen, wohin es geht.
@@ -231,7 +223,7 @@ function sparks(now) {
   });
 }
 /** Höhe des Fahrers auf dem Bildschirm. Tempo und Tempolimit stehen am rechten Rand auf gleicher Höhe. */
-const fahrerY = () => Math.min(innerHeight * (S.d3 ? .71 : .67), innerHeight - under - (S.car ? 130 : 92));
+const fahrerY = () => Math.min(innerHeight * (S.d3 ? .71 : .67), innerHeight - under - 92);
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (now - before) / 1000); before = now; if (!me || document.hidden) return;
   const ahead = me.v > .8 ? me.v * Math.min(1.8, (now - me.t) / 1000) : 0, ease = 1 - Math.exp(-dt * 4);
@@ -254,7 +246,7 @@ function frame(now) {
   else {
     const W = innerWidth, H = innerHeight, wide = W > H && H <= 540, cy = fahrerY(), left = wide && nav() ? Math.min(.46 * W, 400) : 0;
     const z = own ? map.getZoom() : Math.log2(40075016.7 * Math.cos(place.c[1] * N.RAD) / (512 * cam * scale() * .5359 / H));
-    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.bau, S.car, W, H, left, cy].join();
+    const key = [place.c[0].toFixed(7), place.c[1].toFixed(7), place.h.toFixed(1), z.toFixed(3), S.d3, S.bau, W, H, left, cy].join();
     if (key !== drawn) { drawn = key; map.jumpTo({ center: place.c, zoom: z, bearing: place.h, pitch: S.d3 ? immersiv() ? 58 : 48 : 0, padding: { top: Math.max(0, 2 * cy - H), bottom: 0, left, right: 0 } }); drawCar((W + left) / 2, cy, 0); }
   }
   bubble(); sparks(now);
@@ -497,7 +489,7 @@ function settings() {
   sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Darstellung', seg('bau', [[0, 'Weich'], [1, 'Immersiv']]), 'stadt'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
     + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
     + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
-    + gruppe('Fahrzeug', line('Symbol', seg('car', [[0, 'Pfeil'], [1, 'Mein Auto']]), 'mitte'), line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
+    + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
     + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Mit Spotify spricht die App nur, wenn du sie verbindest. Favoriten und letzte Ziele bleiben auf diesem Gerät.</p>');
   $('sheet').scrollTop = y;
@@ -513,7 +505,7 @@ const act = {
   ende() { stop(); toast('Route beendet.'); }, ton() { S.voice = +!S.voice; save(); if (!S.voice) speech?.cancel(); bar(); toast(S.voice ? 'Sprachführung ein' : 'Sprachführung stumm'); },
   alt: () => dest && goTo(dest, true), d3() { S.d3 = +!S.d3; save(); follow0(); if (immersiv()) restyle(); else drawSigns(); },
   abbruch() { options = null; job++; if (!nav()) { dest = null; stops = []; } else if (back) ({ dest, stops } = back); back = null; close(); farFrom = -1; follow0(); drawRoute(); },
-  los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Das Auto fährt die Route von selbst ab.'); } };
+  los() { const r = options[sel]; close(); if (sim) { clearInterval(sim); sim = null; } begin(r, false); }, probe() { const r = options[sel]; close(); begin(r, true); toast('Probefahrt: Die Route wird von selbst abgefahren.'); } };
 // Ruhe: Nach zehn Sekunden ohne Benutzung wird die Bedienleiste kleiner, Kompass und Menüknopf werden durchsichtig.
 // Der erste Tipp holt sie zurück, erst der nächste wählt aus.
 const ruhe = {}, RUHE = 1e4;
@@ -529,7 +521,7 @@ B.addEventListener('click', e => {
   else if (q.p) { const p = hits[q.p]; if (fest()) { store.set('fav', { ...store.get('fav', {}), [saving]: p }); toast(saving + ' gespeichert.'); act.fertig(); } else if (saving) addStop(p); else goTo(p); }
   else if (q.w || q.h) { const old = stops, i = +(q.w ?? q.h); stops = [...stops]; if (q.w) stops.splice(i, 1); else stops.splice(i - 1, 0, ...stops.splice(i, 1)); plan(); replan(old, q.w ? 'Zwischenstopp entfernt.' : 'Reihenfolge geändert.'); }
   else if (q.f) { ausgang = q.von ?? ''; search(q.f); } else if (q.r) { sel = +q.r; drawRoute(); choose(); }
-  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; if (q.k === 'bau') { if (S.bau) { S.pfeil = S.car; S.car = 1; S.d3 = 1; } else S.car = S.pfeil ?? 0; } save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot' || q.k === 'bau' || q.k === 'd3' && immersiv()) { drawn = ''; restyle(); } else { drawn = ''; drawSigns(); } settings(); }
+  else if (q.k) { S[q.k] = q.k === 'look' ? q.v : +q.v; if (q.k === 'bau' && S.bau) S.d3 = 1; save(); if (q.k === 'rot') B.classList.toggle('rot', !!S.rot); if (q.k === 'look' || q.k === 'sat' || q.k === 'rot' || q.k === 'bau' || q.k === 'd3' && immersiv()) { drawn = ''; restyle(); } else { drawn = ''; drawSigns(); } settings(); }
   else if (q.t) { S[q.t] = +!S[q.t]; save(); if (q.t === 'auto') { fixed = cam; store.set('zoom', fixed); } if (q.t === 'poi' || q.t === 'leben') restyle(); B.classList.toggle('leben', !!S.leben); bar(); settings(); }
 });
 B.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => find(e.target.value), 350); } });
@@ -541,7 +533,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
   e.addEventListener('touchstart', t => { y = t.touches.length === 1 && t.target.closest('.griff,header') ? t.touches[0].clientY : null; d = 0; }, { passive: true });
   e.addEventListener('touchmove', t => { if (y == null) return; d = Math.max(0, t.touches[0].clientY - y); e.style.transition = 'none'; e.style.transform = `translateY(${d}px)`; }, { passive: true });
   for (const n of ['touchend', 'touchcancel']) e.addEventListener(n, () => { if (y == null) return; y = null; e.style.transition = ''; e.style.transform = ''; if (d > 90) e.querySelector('header .rund:last-child')?.click(); }); }
-$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('leben', !!S.leben);
+$('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Neu zentrieren'; bar(); B.classList.toggle('rot', !!S.rot); B.classList.toggle('day', !night()); B.classList.toggle('immersiv', immersiv()); B.classList.toggle('flach', !S.d3); B.classList.toggle('leben', !!S.leben);
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); }; window.addEventListener('getippt', awake);
 $('heim').innerHTML = icon('raster'); menue(true);
