@@ -25,6 +25,6 @@ try {
   // Sicherungsdatei laden
   await klick('[data-a=navi]'); await wait(600); await klick('#bar [data-a=zahn]'); await wait(600); await p.setInputFiles('#datei', { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'navigation-web', fav: { Arbeit: { name: 'Rathaus', detail: 'Hamm', c: [7.82, 51.68] } }, recent: [], set: {} })) }); await wait(900);
   const f = await lager('fav'); pruefe('Datei', f.Arbeit?.name === 'Rathaus' && f.Zuhause?.name === 'Domplatz', await p.textContent('#toast')); await p.evaluate(() => document.querySelector('[data-a=sichern]').scrollIntoView({ block: 'center' })); await wait(400); await shot('einstellungen');
-  await p.setViewportSize({ width: 852, height: 393 }); await klick('#sheet header .rund:last-child'); await klick('#heim'); await wait(900); await shot('quer');
+  await p.setViewportSize({ width: 852, height: 393 }); await klick('#sheet header .rund:last-child'); await wait(600); await p.evaluate(() => window.wecken()); await klick('#heim'); await wait(900); await shot('quer');
 } catch (e) { log.push('FEHLER ' + e.stack); await shot('fehler').catch(() => {}); }
 fs.writeFileSync('bilder/log.txt', log.join('\n')); console.log(log.join('\n')); await b.close(); server.close(); if (log.some(l => l.startsWith('FEHLER'))) process.exitCode = 1;

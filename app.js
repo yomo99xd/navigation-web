@@ -312,7 +312,7 @@ function waehle(i) { // i darf über den Rand laufen, 3 ist wieder WhatsApp
 window.addEventListener('resize', reihe);
 function menue(on) { menueAn = on; $('menue').classList.toggle('zu', !on); B.classList.toggle('menueauf', on); if (on) { close(); unmark(); setPin(false); menueZeigen(); } else { drawn = ''; window.wecken?.(); } waehle(Math.round((pos - 1) / 3) * 3 + 1); }
 function menueZeigen() {
-  const l = nav() ? null : letzte(); $('letzte').hidden = !l; if (l) { $('letzte').classList.toggle('lief', l.lief); set('letzte', `${icon('uhr')}<span><small>${l.lief ? 'Route fortsetzen' : 'Letzte Route'}${l.stopps.length ? ', ' + ueber(l.stopps.length) : ''}</small><b>${esc(l.ziel.name)}</b></span>`); }
+  const l = nav() ? null : letzte(); $('letzte').hidden = !l; if (l) { $('letzte').classList.toggle('lief', l.lief); set('letzte', `${icon('uhr')}<span><small>${l.lief ? 'Route fortsetzen' : 'Letzte Route'}${l.stopps.length ? `, ${l.stopps.length} ${l.stopps.length === 1 ? 'Stopp' : 'Stopps'}` : ''}</small><b>${esc(l.ziel.name)}</b></span>`); }
   set('uhr', clock(new Date())); const name = nav() && here()?.name; if (name) set('wo', plate(name)); else if (wo) set('wo', esc(wo.name)); if (!window.gestartet || name || !me || Date.now() - woZeit < 12000 || wo && N.dist(wo.c, me.c) < 80) return;
   woZeit = Date.now(); const c = me.c;
   ask(SEARCH.replace('api/', 'reverse') + '?' + new URLSearchParams({ lat: c[1].toFixed(4), lon: c[0].toFixed(4), lang: 'de' })).then(r => { const p = r.features?.[0]?.properties, n = p && (p.street ?? (p.osm_key === 'highway' ? p.name : null) ?? p.district ?? p.city ?? p.name); if (n) { wo = { name: n, c }; set('wo', esc(n)); } }, () => {});
