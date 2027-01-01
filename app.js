@@ -252,9 +252,9 @@ function umgebung(now) {
   if (!ready) return;
   if (now - umZeit < 1500) return; umZeit = now; const ids = ['ort', 'road-major', 'road-primary', 'road-medium', 'road-minor', 'strasse', 'strasse-bruecke'].filter(l => map.getLayer(l));
   if (!map.isSourceLoaded('map')) return; if (!ids.includes('ort')) { um = { klasse: '', ort: null }; return; }
-  const q = map.project(place.c), f = map.queryRenderedFeatures([[q.x - 7, q.y - 7], [q.x + 7, q.y + 7]], { layers: ids }); if (q.x < 0 || q.y < 0 || q.x > innerWidth || q.y > innerHeight) return;
-  const da = k => f.some(x => x.sourceLayer === 'transportation' && x.properties.class === k), neu = { klasse: da('motorway') ? 'motorway' : da('minor') && !f.some(x => /^(trunk|primary|secondary|tertiary)$/.test(x.properties.class)) ? 'minor' : '', ort: f.some(x => x.sourceLayer === 'landuse') }, key = neu.klasse + neu.ort;
-  if (key === umAlt) um = neu; umAlt = key; // erst zwei gleiche Messungen zählen
+  const w = Math.min(140, 90 / mpp()), q = map.project(place.c), f = map.queryRenderedFeatures([[q.x - 7, q.y - 7], [q.x + 7, q.y + 7]], { layers: ids.filter(l => l !== 'ort') }); if (q.x < 0 || q.y < 0 || q.x > innerWidth || q.y > innerHeight) return;
+  const da = k => f.some(x => x.sourceLayer === 'transportation' && x.properties.class === k), neu = { klasse: da('motorway') ? 'motorway' : da('minor') && !f.some(x => /^(trunk|primary|secondary|tertiary)$/.test(x.properties.class)) ? 'minor' : '', ort: map.queryRenderedFeatures([[q.x - w, q.y - w], [q.x + w, q.y + w]], { layers: ['ort'] }).length > 0 }, key = neu.klasse + neu.ort;
+  if (key === umAlt) um = neu; umAlt = key; // erst zwei gleiche Messungen zählen. Bebaut heißt: Ort im Umkreis von 90 Metern, breite Straßen liegen oft selbst nicht darin
 }
 window.kamera = () => Math.round(cam); // für die Tests
 function strassenweite(now) {
