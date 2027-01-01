@@ -256,6 +256,7 @@ function umgebung(now) {
   const da = k => f.some(x => x.sourceLayer === 'transportation' && x.properties.class === k), neu = { klasse: da('motorway') ? 'motorway' : da('minor') && !f.some(x => /^(trunk|primary|secondary|tertiary)$/.test(x.properties.class)) ? 'minor' : '', ort: f.some(x => x.sourceLayer === 'landuse') }, key = neu.klasse + neu.ort;
   if (key === umAlt) um = neu; umAlt = key; // erst zwei gleiche Messungen zählen
 }
+window.kamera = () => Math.round(cam); // für die Tests
 function strassenweite(now) {
   umgebung(now); if (!route || !prog?.near || place.along == null) return N.weite(null, um.klasse, um.ort);
   // Ein Blick voraus: Vor dem Ortsschild rückt die Karte schon etwas heran.
