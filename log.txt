@@ -1,0 +1,8 @@
+Straßenarten: primary 50, tertiary 50, trunk 50, trunk null, motorway null, primary null, primary 70, primary 100, service_other null
+stadt: 879 m, Limit 50, primary, nächste Abbiegung 642 m
+landstrasse: 2020 m, Limit 100, primary, nächste Abbiegung 3402 m
+autobahn: 2860 m, Limit undefined, undefined, nächste Abbiegung 5469 m
+abbiegung: 519 m, Limit undefined, undefined, nächste Abbiegung 130 m
+ausfahrt: 850 m, Limit undefined, undefined, nächste Abbiegung 250 m
+ohne Route, landstrasse: 2020 m
+ohne Route, stadt: 880 m
