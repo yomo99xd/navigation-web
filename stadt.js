@@ -5,13 +5,13 @@ const PALETTE = {
     grund: '#2b3c59', wiese: '#235a66', wald: '#1d5460', park: '#22666d', wasser: '#21497a', platz: '#33466a', schule: '#35446a', weg: '#5d8f9c', gleis: '#50618a',
     klein: '#7886b0', mittel: '#8594c2', gross: '#8b9ac9', bahn: '#7088c6', rand: '#101a30', strich: '#e4ebff', zebra: '#eef2ff',
     wand: ['#585f92', '#506c84', '#64577a', '#565488', '#4c6292', '#5a7486', '#6c5d76', '#4b5183'], dach: '#6a72a4',
-    decke: ['#7890cf', '#8d9ccb', '#8290ba', '#6f93a2', '#56668f'], kante: '#17223d',
+    decke: ['#7890cf', '#8d9ccb', '#8290ba', '#7c89b0', '#56668f'], kante: '#17223d',
     route: '#5cecec', routenrand: '#0f4760', schein: '#38e0ea', vorbei: '#b9b8bf', andere: '#6f9fb8', text: '#dfe7f8', hof: '#1b2740', gruentext: '#b3cfa6', licht: .42 },
   tag: {
     grund: '#e3e7f0', wiese: '#bfe3cf', wald: '#a5d6bf', park: '#aeddc6', wasser: '#9fcdf2', platz: '#dcdff0', schule: '#e6dff0', weg: '#f4faf7', gleis: '#a9b2c9',
     klein: '#c3cce2', mittel: '#b5c1de', gross: '#abb9dc', bahn: '#94a9da', rand: '#6f7fa6', strich: '#ffffff', zebra: '#ffffff',
     wand: ['#d3d6ec', '#cfdfe8', '#e2d6e4', '#d8d4ec', '#cddaf0', '#d6e3e4', '#e8dcdf', '#cdd2ea'], dach: '#eceefa',
-    decke: ['#9db1e0', '#b3c0e2', '#c6cfe5', '#cfe3df', '#b9c1d6'], kante: '#64749c',
+    decke: ['#9db1e0', '#b3c0e2', '#c6cfe5', '#cdd5e8', '#b9c1d6'], kante: '#64749c',
     route: '#12b9cf', routenrand: '#0a6c86', schein: '#3fdcea', vorbei: '#9a9ca6', andere: '#7fb6c9', text: '#2c3550', hof: '#ffffff', gruentext: '#2d7a4c', licht: .3 } };
 const FLACH = {
   nacht: { grund: '#1d283d', wiese: '#1d3b47', wald: '#1b3f48', park: '#1c484f', wasser: '#1b3a62', platz: '#212d45', schule: '#232e49', weg: '#35586a', gleis: '#34415a', klein: '#3d4c67', mittel: '#485872', gross: '#52627d', bahn: '#2f3642', rand: '#151d2d', route: '#4596f2', routenrand: '#1a4a8c', schein: '#3b86e6', vorbei: '#b9b8bf' },
@@ -73,13 +73,13 @@ export function ebenen(basis, nacht, raum) {
   linie('route', 'route', { 'line-color': c.route, 'line-width': stufe(1.9, ...ROUTE) });
   for (const id of ['pfeil-rand', 'pfeil', 'pfeil-spitze', 'target-ring', 'target']) { const l = nimm(id); if (id === 'pfeil-rand') l.paint['line-color'] = '#0c2444'; L.push(l); }
   if (raum) {
-    for (const lay of ['baum_wald', 'baum_park']) L.push({ id: 'baum-' + lay, type: 'symbol', source: 'map', 'source-layer': lay, minzoom: 15.4, filter: hat('wood', 'public_park'), layout: { 'icon-image': nacht ? 'laub-nacht' : 'laub-tag', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': stufe(2, 15.4, .2, 16, .28, 17, .5, 20, 4) }, paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.4, 0, 15.9, 1] } });
+    for (const lay of ['baum_wald', 'baum_park']) L.push({ id: 'baum-' + lay, type: 'symbol', source: 'map', 'source-layer': lay, minzoom: 15.4, filter: hat('wood', 'public_park'), layout: { 'icon-image': nacht ? 'laub-nacht' : 'laub-tag', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': stufe(2, 15.4, .3, 16, .42, 17, .78, 20, 6.2) }, paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.4, 0, 15.9, 1] } });
     const koerper = (id, source, lay, farbe, von, bis, o = {}) => L.push({ id, type: 'fill-extrusion', source, ...lay && { 'source-layer': lay }, ...o, paint: { 'fill-extrusion-color': farbe, 'fill-extrusion-base': von, 'fill-extrusion-height': bis, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': o.verlauf ?? false } }), h = ['get', 'h'];
     // Brücke: dunkle Platte, Fahrbahn, Striche und gegebenenfalls die Route obenauf.
     koerper('bruecke-platte', 'map', 'bruecke', c.kante, ['max', 0, ['-', h, 1.7]], h, { minzoom: BRUECKE, filter: ['==', ['get', 't'], 0] });
-    koerper('bruecke-bahn', 'map', 'bruecke', ['match', ['get', 'k'], 0, c.decke[0], 1, c.decke[1], 2, c.decke[2], 3, c.decke[3], c.decke[4]], h, ['+', h, .3], { minzoom: BRUECKE, filter: ['==', ['get', 't'], 1] });
+    koerper('bruecke-bahn', 'map', 'bruecke', ['match', ['get', 'k'], 0, c.decke[0], 1, c.decke[1], 2, c.decke[2], 3, c.decke[3], c.decke[4]], ['-', h, 1], ['+', h, .3], { minzoom: BRUECKE, filter: ['==', ['get', 't'], 1] });
     koerper('bruecke-strich', 'map', 'bruecke', c.strich, ['+', h, .3], ['+', h, .42], { minzoom: 16, filter: ['==', ['get', 't'], 2] });
-    koerper('route-bruecke', 'route-bruecke', null, c.route, ['+', h, .3], ['+', h, .6], { minzoom: BRUECKE });
+    koerper('route-bruecke', 'route-bruecke', null, c.route, ['-', h, .2], ['+', h, .55], { minzoom: BRUECKE });
     const hoehe = ['+', ['coalesce', ['get', 'render_height'], 6], ['coalesce', ['get', 'dh'], 0]], unten = ['coalesce', ['get', 'render_min_height'], 0], STUFEN = [[13.5, 0], [14, 2.8], [15, 2.2], [16, 1.7], [17, 1.2], [18, 1]];
     const wuchs = (v, p = 0) => ['interpolate', ['linear'], ['zoom'], ...STUFEN.flatMap(([z, k]) => [z, k ? ['+', p * k, v, ['*', k - 1, ['min', v, 24]]] : 0])], ton = ['match', ['coalesce', ['get', 'ton'], 0], ...c.wand.slice(1).flatMap((x, i) => [i + 1, x]), c.wand[0]];
     for (const [id, z0, z1] of [['building', 17.2, 24], ['gross0', 16.1, 17.2], ['gross1', 15, 16.1], ['gross2', 13.5, 15]]) koerper('bau-' + id, 'map', id, ton, wuchs(unten), wuchs(hoehe), { minzoom: z0, maxzoom: z1 });

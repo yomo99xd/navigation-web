@@ -175,7 +175,7 @@
       write(name, e => e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, v => (ends.has(key(v[0], v[1])) ? 1 : 3) * unit)) : e.parts);
       if (kantig) bauwerke(list, tabelle(), unit, out);
     } else {
-      if (name === 'landcover' || name === 'park') write(name === 'park' ? 'baum_park' : 'baum_wald', e => e.type === 3 ? [trees(e.parts, (name === 'park' ? kantig ? 24 : 30 : kantig ? 19 : 15) * unit, 1800)].filter(p => p.length) : null, 1);
+      if (name === 'landcover' || name === 'park') write(name === 'park' ? 'baum_park' : 'baum_wald', e => e.type === 3 ? [trees(e.parts, (name === 'park' ? kantig ? 19 : 30 : kantig ? 16 : 15) * unit, 1800)].filter(p => p.length) : null, 1);
       write(name, e => e.type === 3 ? e.parts.map(r => soft(r, true, 22 * unit, () => 5 * unit)) : e.type === 2 ? e.parts.map(r => soft(r, false, 26 * unit, () => 4 * unit)) : e.parts);
     }
   }
@@ -205,9 +205,9 @@
     const offen = v => v[0] > 0 && v[1] > 0 && v[0] < E && v[1] < E && ends.get(key(v[0], v[1])) === 1; // hier endet die Brücke wirklich
     for (const l of lines) {
       if (!l.b) continue; const r = soft(l.r, false, 26 * unit, v => (v === l.r[0] ? 0 : 1) * unit), c = [0]; for (let i = 1; i < r.length; i++) c.push(c[i - 1] + Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) / unit);
-      const L = c.at(-1); if (L < 1) continue; const a = offen(r[0]), z = offen(r.at(-1)), H = 4.6 + 3.4 * (Math.max(1, Math.min(4, +l.p.layer || 1)) - 1), steil = .15, hoch = d => Math.min(H, a ? .7 + d * steil : H, z ? .7 + (L - d) * steil : H);
+      const L = c.at(-1); if (L < 1) continue; const a = offen(r[0]), z = offen(r.at(-1)), H = 4.6 + 3.4 * (Math.max(1, Math.min(4, +l.p.layer || 1)) - 1), steil = .12, hoch = d => Math.min(H, a ? .7 + d * steil : H, z ? .7 + (L - d) * steil : H);
       const at = d => { let i = 1; while (i < c.length - 1 && c[i] < d) i++; const t = (d - c[i - 1]) / (c[i] - c[i - 1] || 1), p = r[i - 1], q = r[i], n = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return { x: p[0] + (q[0] - p[0]) * t, y: p[1] + (q[1] - p[1]) * t, ux: (q[0] - p[0]) / n, uy: (q[1] - p[1]) / n }; };
-      const cut = new Set([0, L]); for (const d of c) cut.add(d); const ramp = (H - .7) / steil; for (let d = 2; d < L; d += 2) if (a && d < ramp + 2 || z && L - d < ramp + 2 || d % 24 < 2) cut.add(d);
+      const cut = new Set([0, L]); for (const d of c) cut.add(d); const ramp = (H - .7) / steil; for (let d = 1.2, n = 1; d < L; d += 1.2, n++) if (a && d < ramp + 2 || z && L - d < ramp + 2 || n % 20 === 0) cut.add(d);
       const s = [...cut].sort((x, y) => x - y).filter((d, i, all) => !i || d - all[i - 1] > .3), pts = s.map((d, i) => { const q = at(Math.max(0, d - .05)), n = at(Math.min(L, d + .05)); let ux = q.ux + n.ux, uy = q.uy + n.uy; const m = Math.hypot(ux, uy) || 1; return { x: n.x, y: n.y, ux: ux / m, uy: uy / m }; });
       const quad = (p, q, o0, o1) => { const g = [[p.x - p.uy * o0 * unit, p.y + p.ux * o0 * unit], [q.x - q.uy * o0 * unit, q.y + q.ux * o0 * unit], [q.x - q.uy * o1 * unit, q.y + q.ux * o1 * unit], [p.x - p.uy * o1 * unit, p.y + p.ux * o1 * unit]]; return area(g) < 0 ? g.reverse() : g; };
       const k = l.p.class === 'motorway' || l.p.class === 'trunk' ? 0 : l.p.class === 'rail' ? 4 : l.p.class === 'path' ? 3 : l.p.class === 'minor' || l.p.class === 'service' || l.p.class === 'track' ? 2 : 1, rund = v => Math.round(v * 20) / 20;

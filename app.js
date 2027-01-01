@@ -82,9 +82,9 @@ map.on('styleimagemissing', ({ id }) => {
   const o = ORT[id.replace('poi-', '')]; if (!o) return;
   sign(id, 32, 32, knopf(o[0], o[1]), { k: 2.5 });
 });
-let ready = false, shownSigns = '', farFrom = -1;
+let ready = false, shownSigns = '', farFrom = -1, eigenName = '', grundFilter = null;
 const put = (id, d) => map.getSource(id)?.setData(d);
-map.on('style.load', () => { ready = true; shownSigns = ''; farFrom = -1; gefahrenBis = -1; drawRoute(); drawSigns(); zebra(true); });
+map.on('style.load', () => { ready = true; eigenName = ''; grundFilter = null; shownSigns = ''; farFrom = -1; gefahrenBis = -1; drawRoute(); drawSigns(); zebra(true); });
 const restyle = () => { ready = false; map.setStyle(style(), { diff: false }); B.classList.toggle('day', !night() ); B.classList.toggle('immersiv', immersiv()); };
 // Kartenschrift: erst laden, dann einmal neu beschriften
 Promise.all(['Medium', 'Bold'].map(w => document.fonts.load(`16px "Karte ${w}"`, 'Aäß'))).then(restyle, () => {});
@@ -152,8 +152,11 @@ function arrowAt(d) {
   const p = route.soft.slice(Math.max(0, d - 22), d + 24), end = Math.min(route.line.length, d + 24);
   return p.length < 2 ? empty : { type: 'FeatureCollection', features: [lineOf(p), feat({ type: 'Point', coordinates: p.at(-1) }, { h: N.bearing(route.soft.at(end - 5), p.at(-1)), t: immersiv() ? blase(nextMan()) : '' })] };
 }
+
 function drawSigns() {
   if (!ready) return;
+  // Der eigene Straßenname steht schon unter dem Auto und wird auf der Karte nicht wiederholt.
+  const eigen = immersiv() && S.d3 && nav() && here()?.name || ''; if (eigen !== eigenName && map.getLayer('street-minor') && immersiv() && S.d3) { eigenName = eigen; grundFilter ??= map.getFilter('street-minor'); map.setFilter('street-minor', eigen ? ['all', grundFilter, ['!=', ['get', 'name'], eigen]] : grundFilter); }
   const m = nextMan(), key = [nav(), S.d3, m?.along, signals.length].join('|');
   if (key === shownSigns) return; shownSigns = key;
   const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
