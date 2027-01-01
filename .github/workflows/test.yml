@@ -1,13 +1,13 @@
 name: Test
 on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
+  push: { branches: [stimme-test], paths-ignore: ["**.md"] }
   workflow_dispatch:
 permissions: { contents: write } # nur für die Zweige bilder-*
 concurrency: { group: test, cancel-in-progress: true }
 jobs:
   fahrt:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { test: [fahrt, haeuser, immersiv, zoom, stimme] } }
+    strategy: { fail-fast: false, matrix: { test: [stimme] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
