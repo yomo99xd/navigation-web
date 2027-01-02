@@ -12,12 +12,12 @@ const auf = async () => { await p?.close(); p = await c.newPage(); p.on('pageerr
 const setze = s => p.evaluate(s => localStorage.setItem('nav-spotify-schluessel', JSON.stringify(s)), s);
 try {
   await auf(); pruefe('Neu', /Verbinden/.test(await text('#tasten')), await text('#tasten'));
-  await setze({ access: 'a1', refresh: 'r1', bis: 1 }); await auf(); await wait(1500); pruefe('Nichts läuft', /läuft nichts/.test(await text('#lied')) && (await lager()).refresh === 'r2', await text('#lied')); await p.screenshot({ path: 'bilder/m-leer.png' });
+  await setze({ access: 'a1', refresh: 'r1', bis: 1 }); await auf(); await wait(1500); pruefe('Nichts läuft', /Nichts läuft/.test(await text('#lied')) && (await lager()).refresh === 'r2', await text('#lied')); await p.screenshot({ path: 'bilder/m-leer.png' });
   lied = 'Testlied'; await auf(); await wait(1500); pruefe('Lied', await text('#lied') === 'Testlied', await text('#lied'));
   // Anderer Speicher leer: Die Anmeldung kommt aus der Sicherung zurück
   await p.evaluate(() => localStorage.clear()); await auf(); await wait(1500); pruefe('Aus der Sicherung', (await lager())?.refresh === 'r2' && await text('#lied') === 'Testlied', await text('#lied'));
   // Anmeldung wirklich abgelaufen
-  lied = null; gueltig = 'x'; await setze({ access: 'a', refresh: 'r2', bis: 1 }); await auf(); await wait(1500); pruefe('Abgelaufen', /abgelaufen/.test(await text('#lied')) && /Neu verbinden/.test(await text('#tasten')), await text('#lied') + ' ' + await text('#tasten')); await p.screenshot({ path: 'bilder/m-getrennt.png' });
+  lied = null; gueltig = 'x'; await setze({ access: 'a', refresh: 'r2', bis: 1 }); await auf(); await wait(1500); pruefe('Abgelaufen', /Getrennt/.test(await text('#lied')) && /Neu verbinden/.test(await text('#tasten')), await text('#lied') + ' ' + await text('#tasten')); await p.screenshot({ path: 'bilder/m-getrennt.png' });
   await p.evaluate(() => document.querySelector('[data-a=navi]').click()); await wait(1500); pruefe('Auf der Karte', await p.isVisible('#musik .verbinden'), await text('#musik')); await p.screenshot({ path: 'bilder/m-karte.png' });
   await p.evaluate(() => document.querySelector('#bar [data-a=zahn]').click()); await wait(800); await p.screenshot({ path: 'bilder/m-einstellungen.png' });
   // Tippen im Startmenü führt zur Anmeldung, auch wenn Spotify nicht in der Mitte steht

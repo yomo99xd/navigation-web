@@ -339,18 +339,31 @@ const taste = (a, i, l) => `<button data-a="${a}" aria-label="${l}">${icon(i)}</
 function musik() {
   if (document.hidden) return; if (menueAn || S.musik) SP.schauen(); const x = SP.jetzt(), t = x && taste('lzurueck', 'lied1', 'Vorheriger Titel') + taste('lpause', x.an ? 'halt2' : 'spiel', x.an ? 'Pause' : 'Abspielen') + taste('lweiter', 'lied2', 'Nächster Titel');
   const weg = SP.verloren();
-  set('lied', esc(x?.titel ?? (SP.verbunden() ? SP.fehler() === 403 ? 'Zugriff abgelehnt' : SP.fehler() ? 'Keine Antwort' : 'Gerade läuft nichts' : weg ? 'Anmeldung abgelaufen' : 'Musik'))); set('tasten', t ?? (SP.moeglich() && !SP.verbunden() ? `<button class="verbinden" data-a="spotify">${weg ? 'Neu verbinden' : 'Verbinden'}</button>` : '')); $('musik').hidden = !(S.musik && (x || weg && !nav()));
+  set('lied', esc(x?.titel ?? (SP.verbunden() ? SP.fehler() === 403 ? 'Kein Zugriff' : SP.fehler() ? 'Keine Antwort' : 'Nichts läuft' : weg ? 'Getrennt' : 'Musik'))); set('tasten', t ?? (SP.moeglich() && !SP.verbunden() ? `<button class="verbinden" data-a="spotify">${weg ? 'Neu verbinden' : 'Verbinden'}</button>` : '')); $('musik').hidden = !(S.musik && (x || weg && !nav()));
   if (!x && weg) set('musik', `<i class="bild">${icon('note')}</i><span><b>Spotify ist getrennt</b><small>Einmal neu verbinden</small></span><button class="verbinden" data-a="spotify">Verbinden</button>`);
   if (x) set('musik', `${/^https:\/\//.test(x.bild) ? `<img src="${esc(x.bild)}" alt="">` : `<i class="bild">${icon('note')}</i>`}<span><b>${esc(x.titel)}</b><small>${esc(x.von)}</small></span>${t}`);
 }
 const lied = was => async () => { const p = SP.steuern(was); musik(); const t = await p; if (t) toast(t); };
 
 // ---------- Standort ----------
+// ---------- Tempolimit ohne Route ----------
+// Die letzten paar hundert Meter werden einer Straße zugeordnet, höchstens alle vier Sekunden und nur in Bewegung.
+let spur = [], frei = null, freiZeit = 0, freiLauf = false;
+function freieFahrt(f) {
+  if (f.acc > 40 || f.v < 2 || f.course == null) return; const s = spur.at(-1), weit = s ? N.dist(s.c, f.c) : 0;
+  if (s && (weit > 250 || f.t - s.t > 2e4)) { spur = []; frei = null; } else if (s && weit < 8) return; spur.push({ c: f.c, t: f.t }); if (spur.length > 14) spur.shift();
+  // Abgebogen: Das alte Schild gilt nicht mehr, die neue Straße wird sofort gesucht.
+  if (frei && Math.abs(N.delta(frei.h, f.course)) > 50 && N.dist(frei.c, f.c) > 15) { frei = null; spur = spur.slice(-3); freiZeit = Math.min(freiZeit, f.t - 2500); }
+  if (frei && N.dist(frei.c, f.c) > 600) frei = null;
+  if (!S.spd || menueAn || document.hidden || freiLauf || spur.length < 3 || f.t - freiZeit < (frei?.klasse === 'motorway' ? 7000 : 4000)) return; freiLauf = true; freiZeit = f.t;
+  ask(ROUTER + '/trace_attributes', JSON.stringify({ shape: spur.map(p => ({ lat: p.c[1], lon: p.c[0] })), costing: 'auto', shape_match: 'map_snap', trace_options: { gps_accuracy: Math.max(5, Math.min(30, f.acc || 10)), search_radius: 30 }, filters: { attributes: ['edge.names', 'edge.speed_limit', 'edge.road_class', 'edge.end_heading'], action: 'include' } }), 'text/plain')
+    .then(r => { const x = N.tempoAus(r, f.course); if (x && me && N.dist(me.c, f.c) < 400) frei = { ...x, c: f.c, h: f.course }; }, () => {}).finally(() => { freiLauf = false; });
+}
 let standortDa; const standort = new Promise(ja => { standortDa = ja; });
 function onFix(f) {
   const first = !me; me = f; if (first) standortDa(); dark = N.isDark(f.c, Date.now());
   if (first) { store.set('ort', f.c.map(x => +x.toFixed(2))); map.jumpTo({ center: f.c }); }
-  let rb = null;
+  let rb = null; if (!route && !sim) freieFahrt(f);
   if (track) {
     const p = track.update(f.c, f.acc, f.v > 3 ? f.course : null);
     if (p) {
@@ -491,7 +504,7 @@ function abfahrt(m, d) {
   set('abfahrt', `<p><b>${N.km(d).join(' ')}</b>${m.exit ? `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V4M8 15 17 6M11 5.500h6.500V12"/></svg>${esc(m.exit)}</i>` : ''}</p>${satz || `<em>Abfahrt${m.toward ? ' ' + esc(m.toward.split(', ')[0]) : ''}</em>`}`);
 }
 function hud() {
-  const k = Math.round(me.v * 3.6), lim = here()?.limit, m = nextMan();
+  const k = Math.round(me.v * 3.6), lim = (route ? here() : frei)?.limit, m = nextMan();
   $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
   if (route && prog && m) {
     const d = Math.max(0, m.along - (place.along ?? prog.along)), rest = Math.max(0, route.line.length - prog.along), sec = route.time * rest / route.line.length, i = route.man.indexOf(m);
@@ -632,7 +645,7 @@ function settings() {
     + gruppe('Sicherung', `<button class="set" data-a="sichern"><i class="bild haken">${icon('sichern')}</i><span>Sicherung speichern<small>Als Datei, zum Beispiel in iCloud Drive</small></span>${icon('vor')}</button>`, `<button class="set" data-a="laden"><i class="bild haken">${icon('holen')}</i><span>Sicherung laden<small>Adressen, letzte Ziele und Einstellungen</small></span>${icon('vor')}</button>`)
     + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
-    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Adressen, letzte Ziele und die letzte Route bleiben auf diesem Gerät, dort doppelt gespeichert. In der Sicherungsdatei stehen deine Adressen, gib sie deshalb nicht weiter.</p>');
+    + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche, Ampeln und das Tempolimit gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Adressen, letzte Ziele und die letzte Route bleiben auf diesem Gerät, dort doppelt gespeichert. In der Sicherungsdatei stehen deine Adressen, gib sie deshalb nicht weiter.</p>');
   $('sheet').scrollTop = y;
 }
 const ort = p => p.name ? p : { name: p.address?.split(', ')[0] || 'Punkt auf der Karte', detail: p.address?.split(', ').slice(1).join(', ') ?? '', c: p.c };
