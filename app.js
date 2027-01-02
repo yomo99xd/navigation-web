@@ -504,8 +504,8 @@ function abfahrt(m, d) {
   set('abfahrt', `<p><b>${N.km(d).join(' ')}</b>${m.exit ? `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V4M8 15 17 6M11 5.500h6.500V12"/></svg>${esc(m.exit)}</i>` : ''}</p>${satz || `<em>Abfahrt${m.toward ? ' ' + esc(m.toward.split(', ')[0]) : ''}</em>`}`);
 }
 function hud() {
-  const k = Math.round(me.v * 3.6), lim = (route ? here() : frei)?.limit, m = nextMan();
-  $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').hidden = !lim; if (lim) $('lim').textContent = lim;
+  const k = Math.round(me.v * 3.6), auf = route ? here() : frei, lim = auf?.limit, m = nextMan();
+  $('tempo').hidden = !S.spd; set('spd', `<b>${k}</b>km/h`); $('spd').className = lim && k > lim + 3 ? 'x' : ''; $('lim').className = lim ? '' : auf?.offen ? 'offen' : 'fehlt'; $('lim').textContent = lim || (auf?.offen ? '' : '?'); $('lim').setAttribute('aria-label', lim ? `Tempolimit ${lim}` : auf?.offen ? 'Kein Tempolimit' : 'Tempolimit unbekannt');
   if (route && prog && m) {
     const d = Math.max(0, m.along - (place.along ?? prog.along)), rest = Math.max(0, route.line.length - prog.along), sec = route.time * rest / route.line.length, i = route.man.indexOf(m);
     set('turn', turn(m.kind) + `<div><b>${N.km(d).join(' ')}</b><span class="ti">${title(m)}</span>${m.kind === 'halt' ? '<small>Zwischenstopp</small>' : m.toward ? `<small>Richtung ${esc(m.toward)}</small>` : ''}</div>` + (list ? `<div class="li">${route.man.slice(i + 1, i + (innerHeight < 760 ? 4 : 5)).map((x, j) => `<p>${turn(x.kind)}<span class="ti">${title(x)}</span><em>${N.km(x.along - route.man[i + j].along).join(' ')}</em></p>`).join('') || '<p>Danach kommt nichts mehr, das ist dein Ziel.</p>'}</div>` : ''));

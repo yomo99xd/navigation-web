@@ -118,14 +118,14 @@ function parseTrip(trip) {
 export function parseRoad(r, length) {
   const p = decode(r.shape), c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + dist(p[i - 1], p[i]));
   if (Math.abs(c.at(-1) - length) >= Math.max(50, length * .01)) return [];
-  return r.edges.filter(e => c[e.end_shape_index] > c[e.begin_shape_index]).map(e => ({ from: c[e.begin_shape_index], to: c[e.end_shape_index], limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, name: e.names?.[0] ?? '', klasse: e.road_class ?? '' }));
+  return r.edges.filter(e => c[e.end_shape_index] > c[e.begin_shape_index]).map(e => ({ from: c[e.begin_shape_index], to: c[e.end_shape_index], limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, offen: e.speed_limit === 'unlimited', name: e.names?.[0] ?? '', klasse: e.road_class ?? '' }));
 }
 export const sectionAt = (s, d) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m].to <= d) lo = m + 1; else hi = m; } return s[lo]?.from <= d ? s[lo] : null; };
 
 /** Tempolimit der Straße, auf der man ohne Route gerade fährt: letzter Abschnitt der zugeordneten Spur. null, wenn die Richtung nicht passt. */
 export function tempoAus(r, course) {
   const e = r?.edges?.at(-1); if (!e || course != null && e.end_heading != null && Math.abs(delta(course, e.end_heading)) > 45) return null;
-  return { limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, name: e.names?.[0] ?? '', klasse: e.road_class ?? '' };
+  return { limit: e.speed_limit >= 5 && e.speed_limit <= 130 ? e.speed_limit : null, offen: e.speed_limit === 'unlimited', name: e.names?.[0] ?? '', klasse: e.road_class ?? '' };
 }
 
 /** Andere Abfahrten vor einer Autobahnabfahrt, als Strecke ab dem Anfang des Stücks. Gezählt wird alles, wo man abfahren könnte, auch Rastplätze. null = unbekannt. */

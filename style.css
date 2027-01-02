@@ -178,3 +178,6 @@ body.immersiv:not(.rot){--weg:#5cecec;--wegd:#36bfc4}body.immersiv.flach:not(.ro
 
 /* Spotify verbinden, direkt im Startmenü und auf der Karte */
 #tasten .verbinden,#musik .verbinden{width:auto;height:40px;padding:0 16px;border-radius:20px;font-size:15px;font-weight:600;color:#06210f;background:#2fd56b;box-shadow:none;white-space:nowrap}.ziel:not(.an) #tasten:has(.verbinden){pointer-events:auto;opacity:1}#musik .verbinden{margin-right:4px;height:36px}
+
+/* Tempolimit: unbekannt mit Fragezeichen, unbegrenzt als Aufhebungsschild */
+#lim.fehlt{font-size:33px}#lim.offen{border:2px solid #222;outline:2px solid #fff;outline-offset:0;width:58px;height:58px;margin:2px;background:linear-gradient(135deg,transparent 41%,#222 41% 43.5%,transparent 43.5% 46%,#222 46% 48.5%,transparent 48.5% 51%,#222 51% 53.5%,transparent 53.5% 56%,#222 56% 58.5%,transparent 58.5%),#fff}
