@@ -1,6 +1,6 @@
 // Merkt sich Adressen, letzte Ziele, Einstellungen und die letzte Route, alles nur auf dem Gerät.
 // Jeder Wert liegt an zwei Stellen: localStorage für den schnellen Zugriff, IndexedDB als Sicherung. Fehlt beim Start die eine, füllt die andere sie auf.
-const VOR = 'nav-', FEST = ['fav', 'recent', 'set', 'route', 'entwurf', 'nein', 'zoom', 'ort', 'schraeg'];
+const VOR = 'nav-', FEST = ['fav', 'recent', 'set', 'route', 'entwurf', 'nein', 'zoom', 'ort', 'schraeg', 'spotify-schluessel', 'spotify-war']; // die Spotify-Anmeldung kommt nie in die Sicherungsdatei
 const lies = k => { try { return JSON.parse(localStorage.getItem(VOR + k)); } catch { return null; } };
 const leg = (k, v) => { try { localStorage.setItem(VOR + k, JSON.stringify(v)); } catch { /* privater Modus */ } };
 const frist = (p, ms) => Promise.race([p, new Promise((_, nein) => setTimeout(() => nein(new Error('zu langsam')), ms))]);

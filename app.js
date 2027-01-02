@@ -338,7 +338,9 @@ function menueZeigen() {
 const taste = (a, i, l) => `<button data-a="${a}" aria-label="${l}">${icon(i)}</button>`;
 function musik() {
   if (document.hidden) return; if (menueAn || S.musik) SP.schauen(); const x = SP.jetzt(), t = x && taste('lzurueck', 'lied1', 'Vorheriger Titel') + taste('lpause', x.an ? 'halt2' : 'spiel', x.an ? 'Pause' : 'Abspielen') + taste('lweiter', 'lied2', 'Nächster Titel');
-  set('lied', esc(x?.titel ?? 'Musik')); set('tasten', t ?? ''); $('musik').hidden = !(x && S.musik);
+  const weg = SP.verloren();
+  set('lied', esc(x?.titel ?? (SP.verbunden() ? SP.fehler() === 403 ? 'Zugriff abgelehnt' : SP.fehler() ? 'Keine Antwort' : 'Gerade läuft nichts' : weg ? 'Anmeldung abgelaufen' : 'Musik'))); set('tasten', t ?? (SP.moeglich() && !SP.verbunden() ? `<button class="verbinden" data-a="spotify">${weg ? 'Neu verbinden' : 'Verbinden'}</button>` : '')); $('musik').hidden = !(S.musik && (x || weg && !nav()));
+  if (!x && weg) set('musik', `<i class="bild">${icon('note')}</i><span><b>Spotify ist getrennt</b><small>Einmal neu verbinden</small></span><button class="verbinden" data-a="spotify">Verbinden</button>`);
   if (x) set('musik', `${/^https:\/\//.test(x.bild) ? `<img src="${esc(x.bild)}" alt="">` : `<i class="bild">${icon('note')}</i>`}<span><b>${esc(x.titel)}</b><small>${esc(x.von)}</small></span>${t}`);
 }
 const lied = was => async () => { const p = SP.steuern(was); musik(); const t = await p; if (t) toast(t); };
@@ -624,10 +626,10 @@ function settings() {
   const y = $('sheet').scrollTop;
   const gruppe = (t, ...z) => `<h3>${t}</h3><div class="karte">${z.join('')}</div>`;
   sheet(kopf('Einstellungen') + gruppe('Karte', line('Kartentyp', seg('sat', [[0, 'Karte'], [1, 'Satellit']]), 'karte'), line('Darstellung', seg('bau', [[0, 'Weich'], [1, 'Immersiv']]), 'stadt'), line('Design', seg('look', [['night', 'Nacht'], ['day', 'Tag'], ['auto', 'Auto']]), 'mond'), line('Ansicht', seg('d3', [[0, '2D'], [1, '3D']]), 'wuerfel'), tog('poi', 'Orte auf der Karte', 'pin'), tog('leben', 'Lebendige Karte', 'funkeln'))
+    + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : SP.verloren() ? 'Neu verbinden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : SP.verloren() ? 'Die Anmeldung ist abgelaufen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Ladesäulen', `<div class="set hoch"><i class="bild blitz">${icon('blitz')}</i><span>Stecker<small>Die Karte zeigt nur passende Ladesäulen.</small></span><div class="seg viele">${['Typ 2', 'CCS', 'CHAdeMO', 'Schuko'].map((t, i) => `<button data-s="${i}" aria-pressed="${!!(S.stecker >> i & 1)}">${t}</button>`).join('')}</div></div>`)
     + gruppe('Adressen', ...['Zuhause', 'Arbeit'].map(n => { const p = store.get('fav', {})[n], b = n === 'Arbeit' ? 'koffer' : 'haus'; return `<button class="set" data-f="${n}" data-von="zahn"><i class="bild ${b}">${icon(b)}</i><span>${n}<small>${p ? esc([p.name, p.detail].filter(Boolean).join(', ')) : 'Adresse festlegen'}</small></span>${icon('vor')}</button>`; }))
     + gruppe('Sicherung', `<button class="set" data-a="sichern"><i class="bild haken">${icon('sichern')}</i><span>Sicherung speichern<small>Als Datei, zum Beispiel in iCloud Drive</small></span>${icon('vor')}</button>`, `<button class="set" data-a="laden"><i class="bild haken">${icon('holen')}</i><span>Sicherung laden<small>Adressen, letzte Ziele und Einstellungen</small></span>${icon('vor')}</button>`)
-    + (SP.moeglich() ? gruppe('Spotify', `<button class="set" data-a="spotify"><i class="bild start">${icon('note')}</i><span>${SP.verbunden() ? 'Verbunden' : 'Mit Spotify verbinden'}<small>${SP.verbunden() ? 'Tippen zum Trennen' : 'Zeigt den laufenden Titel'}</small></span>${icon('vor')}</button>`, ...SP.verbunden() ? [tog('musik', 'Titel beim Fahren', 'mitte')] : []) : '')
     + gruppe('Pfeil', line('Farbe', `<div class="seg farben">${[[0, 'Blau'], [1, 'Mercedes-Rot']].map(([v, t]) => `<button data-k="rot" data-v="${v}" aria-pressed="${S.rot === v}"><i class="f${v}"></i>${t}</button>`).join('')}</div>`, 'farbe'))
     + gruppe('Fahrt', tog('auto', 'Auto-Zoom', 'such'), tog('spd', 'Tempo und Tempolimit', 'tacho'), tog('voice', 'Sprachführung', 'laut')) + gruppe('Route', tog('toll', 'Maut vermeiden', 'maut'), tog('bab', 'Autobahnen vermeiden', 'bahn'))
     + '<p class="note">Karte: OpenFreeMap, OpenMapTiles. Daten: OpenStreetMap. Ladesäulen: Bundesnetzagentur.de, Ladesäulenregister (CC BY 4.0), Stand 08.12.2026, bearbeitet, ohne Angabe, ob gerade frei. Für Route, Suche und Ampeln gehen dein Standort, deine Ziele und angetippte Stellen an Valhalla (FOSSGIS), Photon (komoot) und Overpass. Sprichst du ein Ziel, wandelt Apple oder dein Browser die Sprache in Text um, danach geht nur das Ziel an die Suche. Mit Spotify spricht die App nur, wenn du sie verbindest. Adressen, letzte Ziele und die letzte Route bleiben auf diesem Gerät, dort doppelt gespeichert. In der Sicherungsdatei stehen deine Adressen, gib sie deshalb nicht weiter.</p>');
@@ -692,7 +694,7 @@ $('mitte').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21
 // Der Tipp auf die Startanimation (start.js) gibt Standort, Sprache und wachen Bildschirm frei.
 const begonnen = () => { locate.start(); awake(); if (!nav() && !options && !/[?&]state=/.test(location.search)) fragen(); }; window.addEventListener('getippt', awake);
 $('heim').innerHTML = icon('raster'); mikro.innerHTML = icon('mikro'); menue(true);
-SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 'Die Anmeldung bei Spotify hat nicht geklappt. Versuch es noch einmal.', 7e3); });
+SP.rueckkehr().then(r => { if (r) toast(r === 'ok' ? 'Spotify ist verbunden.' : 'Die Anmeldung bei Spotify hat nicht geklappt. Versuch es noch einmal.', 7e3); if (r) fragen(); });
 if (window.gestartet) begonnen(); else window.addEventListener('gestartet', begonnen, { once: true });
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

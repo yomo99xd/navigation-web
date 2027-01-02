@@ -175,3 +175,6 @@ body.immersiv:not(.rot){--weg:#5cecec;--wegd:#36bfc4}body.immersiv.flach:not(.ro
 #abfahrt i{display:flex;align-items:center;gap:2px;padding:3px 9px 3px 4px;border-radius:9px;background:#fff;color:#0a1428;font-style:normal;font-weight:700;font-size:25px;line-height:1.15}#abfahrt i svg{width:22px;height:24px;stroke:currentColor;stroke-width:3;fill:none}
 #abfahrt strong,#abfahrt em{display:block;font-style:normal;font-size:19px;line-height:1.2;font-weight:700;overflow-wrap:break-word}#abfahrt strong{color:#ff7a72;font-size:min(18px,4.5vw);white-space:nowrap}.abfahren #toast{top:calc(var(--y,150px) + 130px)}
 @media(orientation:landscape) and (max-height:540px){#abfahrt{right:calc(84px + var(--r));top:calc(12px + var(--t));width:215px}.abfahren #toast{top:calc(160px + var(--t))}}
+
+/* Spotify verbinden, direkt im Startmenü und auf der Karte */
+#tasten .verbinden,#musik .verbinden{width:auto;height:40px;padding:0 16px;border-radius:20px;font-size:15px;font-weight:600;color:#06210f;background:#2fd56b;box-shadow:none;white-space:nowrap}.ziel:not(.an) #tasten:has(.verbinden){pointer-events:auto;opacity:1}#musik .verbinden{margin-right:4px;height:36px}
